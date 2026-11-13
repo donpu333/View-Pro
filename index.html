@@ -1,5 +1,3 @@
-
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -2497,6 +2495,34 @@ isToolbarVisible = !drawingToolbar.classList.contains('collapsed');
     // Обработчик полноэкранного режима
     // ============================================================
     function handleFullscreenChange() {
+        // 🔥 FIX: если браузер вышел из fullscreen из-за скачивания скриншота —
+        // мгновенно возвращаемся обратно, НЕ трогая класс fullscreen-mode
+        // и НЕ запуская анимацию ресайза графика (иначе график «соскакивал»
+        // с полного экрана при сохранении PNG).
+        if (window.__vpScreenshotFullscreenGuard && !document.fullscreenElement) {
+            window.__vpScreenshotFullscreenGuard = false;
+            fsRetried = false;
+            const el = document.documentElement;
+            const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+            if (req) {
+                try {
+                    const p = req.call(el);
+                    if (p && typeof p.catch === 'function') {
+                        p.catch(function (err) {
+                            console.warn('[VP-FS] Не удалось вернуться в fullscreen после скриншота:', err && err.message);
+                            // Fallback: обычная обработка выхода, чтобы UI не завис
+                            body.classList.remove('fullscreen-mode');
+                            startSmoothResize();
+                        });
+                    }
+                    return; // ← не доходим до сброса fullscreen-mode и startSmoothResize()
+                } catch (e) {
+                    console.warn('[VP-FS] requestFullscreen threw:', e);
+                    // проваливаемся в обычную обработку
+                }
+            }
+        }
+
         const isFull = !!document.fullscreenElement;
         body.classList.toggle('fullscreen-mode', isFull);
 
@@ -2705,6 +2731,20 @@ function takeChartScreenshot() {
 
     // 4. Скачиваем через toBlob (не вешает интерфейс)
     canvas.toBlob(function(blob) {
+      // 🔥 FIX: Chrome выходит из полноэкранного режима, когда стартует
+      // скачивание файла (появляется панель загрузок). Ставим флаг,
+      // чтобы обработчик fullscreenchange «тихо» вернул нас обратно
+      // и не сбросил класс fullscreen-mode / не дёрнул график.
+      const stillFullscreen = !!document.fullscreenElement;
+      if (stillFullscreen) {
+        window.__vpScreenshotFullscreenGuard = true;
+        // страховка: снимаем флаг через 2 сек, если fullscreenchange
+        // так и не сработал (например, браузер не вышел из fullscreen)
+        setTimeout(function () {
+          window.__vpScreenshotFullscreenGuard = false;
+        }, 2000);
+      }
+
       const link = document.createElement('a');
       link.download = filename;
       link.href = URL.createObjectURL(blob);
