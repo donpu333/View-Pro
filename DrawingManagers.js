@@ -345,7 +345,7 @@ class HorizontalRayRenderer {
         return (r * 299 + g * 587 + b * 114) / 1000;
     }
 
-  draw(target) {
+ draw(target) {
     // Сброс hit-областей в начале каждого кадра
     this._hitArea = null;
     this._priceLabelHitArea = null;
@@ -420,15 +420,33 @@ class HorizontalRayRenderer {
 
         ctx.strokeStyle = rgbaColor;
         ctx.lineWidth = yLength;
-        
-        if (ray.options.lineStyle === 'dashed') ctx.setLineDash([10, 8]);
-        else if (ray.options.lineStyle === 'dotted') ctx.setLineDash([2, 4]);
-        else ctx.setLineDash([]);
-        
+
+        // ============================================================
+        // [TV-STYLE] Пунктир как в TradingView.
+        // hpr = horizontalPixelRatio (масштаб под DPR).
+        // dashed: [5, 4] CSS-px; dotted: [2, 3] CSS-px + lineCap='round'.
+        // ============================================================
+        const hpr = scope.horizontalPixelRatio;
+        const lineStyle = ray.options.lineStyle;
+        if (lineStyle === 'dashed') {
+            ctx.lineCap = 'butt';
+            ctx.setLineDash([5 * hpr, 4 * hpr]);
+        } else if (lineStyle === 'dotted') {
+            ctx.lineCap = 'round';
+            ctx.setLineDash([2 * hpr, 3 * hpr]);
+        } else {
+            ctx.lineCap = 'butt';
+            ctx.setLineDash([]);
+        }
+
         ctx.beginPath();
         ctx.moveTo(startPos, yPos + yLength / 2);
         ctx.lineTo(endPos, yPos + yLength / 2);
         ctx.stroke();
+
+        // Сбрасываем dash/lineCap перед служебными элементами
+        ctx.setLineDash([]);
+        ctx.lineCap = 'butt';
 
         if (ray.readyToDrag || ray.dragging) {
             ctx.fillStyle = '#FFFFFF';
@@ -437,14 +455,18 @@ class HorizontalRayRenderer {
             ctx.beginPath();
             ctx.arc(Math.round(xCoordinate * scope.horizontalPixelRatio), yPos + yLength / 2, 6 * scope.horizontalPixelRatio, 0, 2 * Math.PI);
             ctx.fill();
-            
+
             ctx.fillStyle = rgbaColor;
             ctx.beginPath();
             ctx.arc(Math.round(xCoordinate * scope.horizontalPixelRatio), yPos + yLength / 2, 4 * scope.horizontalPixelRatio, 0, 2 * Math.PI);
             ctx.fill();
+
+            // Сброс тени, чтобы она не попала на ценовую плашку ниже
+            ctx.shadowBlur = 0;
+            ctx.shadowColor = 'transparent';
         }
 
-                              if (ray.options.showPrice) {
+        if (ray.options.showPrice) {
             let vpSpriteDone = false;
             if (window.VP_SPRITES !== false) {
                 try {
