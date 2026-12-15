@@ -1,17 +1,11 @@
-
-
 const DEFAULT_OPTIONS = {
-    restoreViewportOnSwitch: false,  // TF6: по умолчанию поведение прежнее (не восстанавливаем)
-    switchDebounceMs: 40,            // [FIX-FAST-SWITCH3] было 100 мс: старт переключения
-                                     // запаздывал на десятую секунды после клика. 40 мс по-прежнему
-                                     // схлопывает быстрые клики, но ощущается мгновенно.
+    restoreViewportOnSwitch: false,
+    switchDebounceMs: 40,
     syncManagers: ['rayManager', 'trendLineManager', 'rulerLineManager', 'alertLineManager', 'textManager']
 };
 
 class TimeframeManager {
     constructor(chartManager, wsManager, timerManager, options = {}) {
-        // TF8: раньше init() падал с «Cannot read properties of null (reading 'start')»,
-        // если timerManager не передали, — хотя в switchToTimeframe проверка была.
         if (!chartManager) {
             throw new Error('TimeframeManager: chartManager обязателен');
         }
@@ -33,14 +27,13 @@ class TimeframeManager {
         this._destroyed = false;
         this._uiListeners = [];
         this._symbolChangeHandler = null;
-        this._symbolChangeUnsub = null;      // TF4
+        this._symbolChangeUnsub = null;
 
-        // TF1/TF2: очередь переключений
-        this._switchQueued = null;           // последний запрошенный таймфрейм
+        this._switchQueued = null;
         this._switchRunning = false;
         this._switchDebounceTimer = null;
-        this._switchWaiters = [];            // кто ждёт завершения (см. switchToTimeframe)
-        this._marketSwitchInFlight = false;  // TF7
+        this._switchWaiters = [];
+        this._marketSwitchInFlight = false;
 
         this._handleDocumentClick = this._handleDocumentClick.bind(this);
         this._handleGlobalClick = this._handleGlobalClick.bind(this);
@@ -67,7 +60,7 @@ class TimeframeManager {
     }
 
     _storageGet(key) {
-        try { return localStorage.getItem(key); } catch (e) { return null; }   // приватный режим бросает
+        try { return localStorage.getItem(key); } catch (e) { return null; }
     }
 
     _storageSet(key, value) {
@@ -92,10 +85,6 @@ class TimeframeManager {
                 if (this._destroyed) return;
                 this.updateInstrumentInfo();
             };
-            // TF4: сохраняем то, что вернула подписка. Раньше возвращаемая
-            // функция отписки просто выбрасывалась, и destroy() лишь обнулял
-            // this._symbolChangeHandler — подписчик навсегда оставался в
-            // ChartManager и копился при каждом пересоздании менеджера.
             const unsub = this.chartManager._subscribeToSymbolChange(this._symbolChangeHandler);
             if (typeof unsub === 'function') this._symbolChangeUnsub = unsub;
         }
@@ -136,7 +125,6 @@ class TimeframeManager {
             this._timeScaleUnsubscribe = null;
         }
 
-        // TF4: настоящая отписка
         if (this._symbolChangeUnsub) {
             try { this._symbolChangeUnsub(); } catch (e) {}
             this._symbolChangeUnsub = null;
@@ -146,8 +134,6 @@ class TimeframeManager {
         }
         this._symbolChangeHandler = null;
 
-        // TF3: таймер обратного отсчёта до следующей свечи раньше продолжал тикать
-        // после destroy() и трогал уже разобранный график.
         try { this.timerManager?.stop?.(); } catch (e) {}
 
         if (this._abortController) {
@@ -158,7 +144,7 @@ class TimeframeManager {
             cancelAnimationFrame(this._saveTimeout);
             this._saveTimeout = null;
         }
-        if (this._switchDebounceTimer) {                    // TF1/TF2
+        if (this._switchDebounceTimer) {
             clearTimeout(this._switchDebounceTimer);
             this._switchDebounceTimer = null;
         }
@@ -179,32 +165,21 @@ class TimeframeManager {
 
     saveCurrentPosition() {
         if (this._destroyed) return;
-
         const timeScale = this.chartManager?.chart?.timeScale?.();
         if (!timeScale?.getVisibleLogicalRange) return;
-
         let visibleRange = null;
-        try {
-            visibleRange = timeScale.getVisibleLogicalRange();
-        } catch (e) { return; }
-
+        try { visibleRange = timeScale.getVisibleLogicalRange(); } catch (e) { return; }
         const data = this.chartManager.chartData;
-
         if (visibleRange && data?.length > 0) {
             const fromIndex = Math.max(0, Math.floor(visibleRange.from));
             const toIndex = Math.min(data.length - 1, Math.ceil(visibleRange.to));
-
             if (fromIndex < toIndex) {
                 const centerIndex = Math.floor((fromIndex + toIndex) / 2);
-                // lightweight-charts допускает time как BusinessDay-объект —
-                // арифметика с ним дала бы NaN и сломала restorePosition.
                 const tFrom = data[fromIndex]?.time;
                 const tTo = data[toIndex]?.time;
                 if (typeof tFrom !== 'number' || typeof tTo !== 'number') return;
-
                 this.savedCenterTime = data[centerIndex].time;
                 this.savedTimeSpan = tTo - tFrom;
-                // ИНДЕКСЫ в данных, без учёта пустого правого отступа (rightOffset).
                 this.savedVisibleBars = Math.max(0, toIndex - fromIndex + 1);
             }
         }
@@ -214,37 +189,29 @@ class TimeframeManager {
         if (this._destroyed) return;
         if (!this.chartManager || !this.chartManager._isChartValid?.()) return;
         if (!this.savedCenterTime || !this.chartManager.chartData?.length) return;
-
         const data = this.chartManager.chartData;
         const timeScale = this.chartManager.chart?.timeScale?.();
         if (!timeScale) return;
-
         const firstTime = data[0].time;
         const lastTime = data[data.length - 1].time;
         if (this.savedCenterTime < firstTime || this.savedCenterTime > lastTime) return;
-
         if (!force) {
             let currentRange = null;
             try { currentRange = timeScale.getVisibleLogicalRange(); } catch (e) {}
-
             if (currentRange) {
                 const lastIndex = data.length - 1;
                 if (currentRange.to >= lastIndex - 2) return;
             }
         }
-
         let left = 0, right = data.length - 1, centerIndex = -1;
         while (left <= right) {
             const mid = Math.floor((left + right) / 2);
             if (data[mid].time === this.savedCenterTime) { centerIndex = mid; break; }
             data[mid].time < this.savedCenterTime ? left = mid + 1 : right = mid - 1;
         }
-
         if (centerIndex === -1) centerIndex = left;
         centerIndex = Math.max(0, Math.min(centerIndex, data.length - 1));
-
         let from, to;
-
         if (this.savedVisibleBars > 2) {
             const half = Math.floor(this.savedVisibleBars / 2);
             from = centerIndex - half;
@@ -262,16 +229,10 @@ class TimeframeManager {
             from = centerIndex - radius - padding;
             to = centerIndex + radius + padding;
         }
-
         from = Math.max(0, Math.floor(from));
         to = Math.min(data.length - 1, Math.ceil(to));
-
         if (from < to) {
-            try {
-                timeScale.setVisibleLogicalRange({ from, to });
-            } catch (e) {
-                console.warn('⚠️ Ошибка при установке видимого диапазона:', e);
-            }
+            try { timeScale.setVisibleLogicalRange({ from, to }); } catch (e) {}
         }
     }
 
@@ -299,7 +260,6 @@ class TimeframeManager {
 
         const candleBtn = document.getElementById('candleBtn');
         const barBtn = document.getElementById('barBtn');
-
         if (candleBtn) {
             this._addListener(candleBtn, 'click', () => {
                 candleBtn.classList.add('active');
@@ -325,9 +285,6 @@ class TimeframeManager {
         if (autoScaleBtn) {
             this._addListener(autoScaleBtn, 'click', (e) => { e.stopPropagation(); this.autoScaleChart(); });
         }
-        // [LOGSCALE] Кнопка «Л» — логарифмическая шкала.
-        // Логика переключения живёт в ChartManager.toggleLogScale(),
-        // здесь только привязка клика (та же схема, что у кнопки «A»).
         const logScaleBtn = document.getElementById('logScaleButton');
         if (logScaleBtn) {
             this._addListener(logScaleBtn, 'click', (e) => {
@@ -354,27 +311,17 @@ class TimeframeManager {
     }
 
     _handleGlobalKeydown(event) {
-        // TF7: 'T' — с зажатым Shift; раньше такой вариант не срабатывал.
         if (!event.altKey || (event.key !== 't' && event.key !== 'T')) return;
-
         const tag = (event.target?.tagName || '').toLowerCase();
         if (tag === 'input' || tag === 'textarea' || event.target?.isContentEditable) return;
-
         event.preventDefault();
         if (this._destroyed) return;
-
-        // TF7: повторное нажатие до завершения switchSymbol запускало ВТОРОЙ
-        // параллельный переход. Оба вычисляли newType из одного и того же
-        // currentMarketType, поэтому оба переключали в одну сторону — второе
-        // нажатие не отменяло первое и не давало «вернуться назад».
         if (this._marketSwitchInFlight) {
             console.log('⏳ Alt+T: смена рынка ещё идёт, повторное нажатие проигнорировано');
             return;
         }
-
         const newType = this.chartManager.currentMarketType === 'futures' ? 'spot' : 'futures';
         this._marketSwitchInFlight = true;
-
         Promise.resolve(this.chartManager.switchSymbol(
             this.chartManager.currentSymbol,
             this.chartManager.currentExchange,
@@ -384,37 +331,15 @@ class TimeframeManager {
             .finally(() => { this._marketSwitchInFlight = false; });
     }
 
-    /**
-     * TF1/TF2. Публичная точка входа больше НЕ запускает переключение напрямую,
-     * а ставит его в очередь.
-     *
-     * Почему это нужно: прежний код делал `await chartManager.switchInterval(tf)`
-     * без какой-либо сериализации (AbortController создавался, но signal никуда
-     * не передавался — это отмечал и комментарий в самом коде). При двух быстрых
-     * кликах шли ДВА параллельных переключения, и результат зависел от того,
-     * чей await разрешится последним:
-     *   • оба успешны → побеждал ПЕРВЫЙ клик, последний терялся;
-     *   • первый завершался позже и видел «currentInterval !== tf» → вызывал
-     *     _rollbackTimeframe(), который откатывал УЖЕ УСПЕВШЕЕ второе
-     *     переключение и уводил WS-подписку на старый интервал.
-     * Итог того сценария (замер): badge=15m, WS=15m, localStorage=4h, график=4h.
-     *
-     * Очередь с коалесцингом даёт два свойства: параллельных switchInterval не
-     * бывает вовсе, а при серии быстрых кликов выполняется только последний.
-     */
     switchToTimeframe(tf) {
         if (this._destroyed || !this._isValidTimeframe(tf)) return Promise.resolve();
         if (tf === this.currentInterval && !this._switchQueued && !this._switchRunning) return Promise.resolve();
 
         this._switchQueued = tf;
 
-        // Промис резолвится, когда очередь ДОРАБОТАЕТ. При серии быстрых кликов
-        // промежуточные запросы схлопываются в последний; их промисы тоже
-        // резолвятся (иначе вызывающий висел бы вечно), но применён будет
-        // только последний таймфрейм.
         const promise = new Promise((resolve) => this._switchWaiters.push(resolve));
 
-        if (this._switchRunning) return promise;   // текущая очередь подхватит _switchQueued
+        if (this._switchRunning) return promise;
 
         if (this._switchDebounceTimer) clearTimeout(this._switchDebounceTimer);
         this._switchDebounceTimer = setTimeout(() => {
@@ -450,6 +375,7 @@ class TimeframeManager {
 
         this.saveCurrentPosition();
 
+        // Обновляем кнопки в шапке
         document.querySelectorAll('.timeframe-item').forEach(i => {
             i.classList.toggle('active', i.dataset.tf === tf);
         });
@@ -460,15 +386,10 @@ class TimeframeManager {
 
         try {
             const result = await this.chartManager.switchInterval(tf);
-            // [FIX-D2] ChartManager был занят (смена символа/другой ТФ) и положил
-            // переключение в свою отложенную очередь, вернув {queued:true}. Раньше
-            // метод возвращался сразу, мы принимали это за «интервал не сменился» и
-            // откатывали бейдж, а отложенное переключение всё равно применялось —
-            // график и бейдж расходились навсегда. Теперь ждём фактического результата.
             if (result && result.queued) {
                 const applied = await this._waitForChartSwitch(tf);
                 if (this._destroyed) return;
-                if (this._switchQueued) return;      // очередь обработает следующий клик
+                if (this._switchQueued) return;
                 if (!applied) {
                     console.warn('⚠️ Отложенное переключение на', tf, 'не применилось — откат');
                     this._rollbackTimeframe(previousInterval);
@@ -477,15 +398,11 @@ class TimeframeManager {
             }
         } catch (error) {
             console.error('❌ Ошибка при переключении:', error);
-            // Откатываемся, только если пользователь уже не запросил другой таймфрейм.
             if (!this._switchQueued && !this._destroyed) this._rollbackTimeframe(previousInterval);
             return;
         }
 
         if (this._destroyed) return;
-
-        // Пока мы ждали, пользователь мог кликнуть ещё раз — не трогаем UI и не
-        // откатываемся, очередь сама обработает следующий запрос.
         if (this._switchQueued) return;
 
         if (this.chartManager.currentInterval !== tf) {
@@ -504,12 +421,9 @@ class TimeframeManager {
             if (this._destroyed) return;
             const price = this.chartManager.currentRealPrice ?? this.chartManager.lastCandle?.close;
             if (price != null) this.timerManager?.updatePrice?.(price);
-            try { this.chartManager._applyPriceScaleWidth?.(); } catch (e) { console.error('⚠️ _applyPriceScaleWidth:', e); }
+            try { this.chartManager._applyPriceScaleWidth?.(); } catch (e) {}
         });
 
-        // TF5: раньше это был один блок без try/catch. Исключение в первом же
-        // rayManager обрывало всю цепочку, и trendLine/rulerLine/АЛЕРТЫ/text
-        // оставались на старом таймфрейме, хотя график уже перерисован.
         requestAnimationFrame(() => {
             if (this._destroyed) return;
             for (const name of this.opts.syncManagers) {
@@ -517,13 +431,11 @@ class TimeframeManager {
                     const mgr = (typeof window !== 'undefined') ? window[name] : null;
                     if (mgr && typeof mgr.syncWithNewTimeframe === 'function') mgr.syncWithNewTimeframe();
                 } catch (e) {
-                    console.error(`⚠️ ${name}.syncWithNewTimeframe() упал — остальные продолжают работать:`, e);
+                    console.error(`⚠️ ${name}.syncWithNewTimeframe() упал:`, e);
                 }
             }
         });
 
-        // TF6: восстановление вьюпорта — опционально (по умолчанию выключено,
-        // чтобы не менять текущее поведение).
         if (this.opts.restoreViewportOnSwitch) this.restorePosition(true);
 
         console.log('✅ Таймфрейм переключен:', tf);
@@ -532,8 +444,6 @@ class TimeframeManager {
         this.loadStarredTimeframes();
     }
 
-    // [FIX-D2] Ждём, пока ChartManager разрулит отложенное переключение.
-    // Вернём true, когда менеджер простаивает и фактический интервал равен запрошенному.
     _waitForChartSwitch(tf, timeoutMs = 15000) {
         return new Promise((resolve) => {
             const startedAt = Date.now();
@@ -552,13 +462,9 @@ class TimeframeManager {
 
     _rollbackTimeframe(previousInterval) {
         if (this._destroyed) return;
-
         this.currentInterval = previousInterval;
         this.chartManager.setCurrentInterval(previousInterval);
         this._updateCurrentTfBadge(previousInterval);
-
-        // Нужно: rollback бывает и ПОСЛЕ того, как switchInterval успел увести
-        // WS-подписку на новый интервал.
         if (this.wsManager?.updateSymbolAndTimeframe) {
             this.wsManager.updateSymbolAndTimeframe(
                 this.chartManager.currentSymbol, previousInterval,
@@ -566,7 +472,6 @@ class TimeframeManager {
                 this.chartManager.currentMarketType
             );
         }
-
         document.querySelectorAll('.timeframe-item').forEach(i => {
             i.classList.toggle('active', i.dataset.tf === previousInterval);
         });
@@ -594,14 +499,12 @@ class TimeframeManager {
         const btn = document.getElementById('copyPairButton');
         const text = this.chartManager.currentSymbol;
         if (!text) return;
-
         const done = () => {
             if (btn) {
                 btn.classList.add('copied');
                 setTimeout(() => btn.classList.remove('copied'), 1000);
             }
         };
-
         const legacyCopy = () => {
             const ta = document.createElement('textarea');
             ta.value = text;
@@ -611,7 +514,6 @@ class TimeframeManager {
             try { document.execCommand('copy'); done(); } catch (e) {}
             document.body.removeChild(ta);
         };
-
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
             navigator.clipboard.writeText(text).then(done).catch(legacyCopy);
         } else {
