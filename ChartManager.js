@@ -519,7 +519,11 @@ class ChartManager {
                 localStorage.setItem('candleCacheVersion', CACHE_VERSION);
             }
         })();
-
+// =============== CONTEXT MENU (ТФ по правому клику) ===============
+this._ctxMenuEl = null;
+this._contextMenuHandler = null;
+this._documentClickHideCtx = null;
+this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContextMenu(); };
         this._initPromise = (async () => {
             await this.waitForReady();
             this._updateMainChartHeight();
@@ -1802,62 +1806,131 @@ class ChartManager {
         this.chartContainer.addEventListener('wheel', this._wheelHandler, { passive: true });
     }
 
-    setupEventListeners() {
-        let resizeTimeout;
-        this._resizeHandler = () => {
-            clearTimeout(resizeTimeout);
-            resizeTimeout = setTimeout(() => {
-                if (this._isChartValid()) {
-                    const newWidth = this.chartContainer.clientWidth;
-                    const newHeight = this.chartContainer.clientHeight;
-                    if (newWidth === this._lastWidth && newHeight === this._lastHeight) return;
-                    this._lastWidth = newWidth;
-                    this._lastHeight = newHeight;
-                    this._updateMainChartHeight();
-                    if (this._resizeIndicatorPanels) this._resizeIndicatorPanels();
-                    if (this.indicatorManager) this.indicatorManager.updateAllIndicators();
-                }
-                // [ШАГ 1] Удалён this.scheduleDrawingsUpdate(true);
-            }, 100);
-        };
-        window.addEventListener('resize', this._resizeHandler);
+setupEventListeners() {
+    let resizeTimeout;
+    this._resizeHandler = () => {
+        clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(() => {
+            if (this._isChartValid()) {
+                const newWidth = this.chartContainer.clientWidth;
+                const newHeight = this.chartContainer.clientHeight;
+                if (newWidth === this._lastWidth && newHeight === this._lastHeight) return;
+                this._lastWidth = newWidth;
+                this._lastHeight = newHeight;
+                this._updateMainChartHeight();
+                if (this._resizeIndicatorPanels) this._resizeIndicatorPanels();
+                if (this.indicatorManager) this.indicatorManager.updateAllIndicators();
+            }
+        }, 100);
+    };
+    window.addEventListener('resize', this._resizeHandler);
 
-        this._mouseLeaveHandler = () => {
-            if (this.overlay) this.overlay.classList.remove('visible');
-            this._latestCrosshairData = null;
-            this._pendingCrosshairParam = null;
-            if (this._crosshairRafId) { cancelAnimationFrame(this._crosshairRafId); this._crosshairRafId = null; }
-            if (this.chart) { try { this.chart.clearCrosshairPosition(); } catch (e) {} }
-            this._fixStuckAxisDrag();
-        };
-        this.chartContainer.addEventListener('mouseleave', this._mouseLeaveHandler);
+    this._mouseLeaveHandler = () => {
+        if (this.overlay) this.overlay.classList.remove('visible');
+        this._latestCrosshairData = null;
+        this._pendingCrosshairParam = null;
+        if (this._crosshairRafId) { cancelAnimationFrame(this._crosshairRafId); this._crosshairRafId = null; }
+        if (this.chart) { try { this.chart.clearCrosshairPosition(); } catch (e) {} }
+        this._fixStuckAxisDrag();
+    };
+    this.chartContainer.addEventListener('mouseleave', this._mouseLeaveHandler);
 
-        this._globalMouseUpHandler = (e) => {
-            // [DRAW-DRAG] разблок скролла на ЛЮБОМ mouseup (window, capture) —
-            // страховка: даже если менеджер рисовалок «потерял» отпускание.
-            this.unlockChartScrollForDrawing();
-            if (!this.chartContainer) return;
-            const canvas = this.chartContainer.querySelector('canvas');
-            if (!canvas) return;
-            if (e.target === canvas) return;
-            const rect = this.chartContainer.getBoundingClientRect();
-            const isOverChart = (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom);
-            if (isOverChart) this._fixStuckAxisDrag();
-        };
-        window.addEventListener('mouseup', this._globalMouseUpHandler, true);
+    this._globalMouseUpHandler = (e) => {
+        this.unlockChartScrollForDrawing();
+        if (!this.chartContainer) return;
+        const canvas = this.chartContainer.querySelector('canvas');
+        if (!canvas) return;
+        if (e.target === canvas) return;
+        const rect = this.chartContainer.getBoundingClientRect();
+        const isOverChart = (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom);
+        if (isOverChart) this._fixStuckAxisDrag();
+    };
+    window.addEventListener('mouseup', this._globalMouseUpHandler, true);
 
-        this._blurHandler = () => {
-            this.unlockChartScrollForDrawing();   // [DRAW-DRAG]
-            this._fixStuckAxisDrag();
-            if (window.trendLineManager?.cancelDrag) window.trendLineManager.cancelDrag();
-            if (window.rayManager?.cancelDrag) window.rayManager.cancelDrag();
-            if (window.rulerLineManager?.cancelDrag) window.rulerLineManager.cancelDrag();
-            if (window.alertLineManager?.cancelDrag) window.alertLineManager.cancelDrag();
-            if (window.textManager?.cancelDrag) window.textManager.cancelDrag();
-            if (this.chart) { try { this.chart.clearCrosshairPosition(); } catch (e) {} }
-        };
-        window.addEventListener('blur', this._blurHandler);
-    }
+    this._blurHandler = () => {
+        this.unlockChartScrollForDrawing();
+        this._fixStuckAxisDrag();
+        if (window.trendLineManager?.cancelDrag) window.trendLineManager.cancelDrag();
+        if (window.rayManager?.cancelDrag) window.rayManager.cancelDrag();
+        if (window.rulerLineManager?.cancelDrag) window.rulerLineManager.cancelDrag();
+        if (window.alertLineManager?.cancelDrag) window.alertLineManager.cancelDrag();
+        if (window.textManager?.cancelDrag) window.textManager.cancelDrag();
+        if (this.chart) { try { this.chart.clearCrosshairPosition(); } catch (e) {} }
+    };
+    window.addEventListener('blur', this._blurHandler);
+
+    // ====== CONTEXT MENU: таймфреймы на правом клике по пустому месту ======
+    this._contextMenuHandler = (e) => this._onChartContextMenu(e);
+    this.chartContainer.addEventListener('contextmenu', this._contextMenuHandler, true);
+
+    this._documentClickHideCtx = (e) => {
+        if (this._ctxMenuEl && !this._ctxMenuEl.contains(e.target)) {
+            this._hideContextMenu();
+        }
+    };
+    document.addEventListener('click', this._documentClickHideCtx, true);
+
+    this._ctxMenuKeydownHandler = (e) => {
+        if (e.key === 'Escape') this._hideContextMenu();
+    };
+    document.addEventListener('keydown', this._ctxMenuKeydownHandler);
+
+    window.addEventListener('scroll', () => this._hideContextMenu(), true);
+
+    this._buildContextMenu();
+
+    // ========================================================================
+    // === ВЕРТИКАЛЬНЫЙ ЗУМ КОЛЕСИКОМ НА ЦЕНОВОЙ ШКАЛЕ ===
+    // ========================================================================
+    this._priceScaleWheelHandler = (e) => {
+        if (!this._isChartValid() || !this.chart) return;
+        const priceScale = this.chart.priceScale('right');
+        if (!priceScale) return;
+
+        const rect = this.chartContainer.getBoundingClientRect();
+        const psWidth = priceScale.width() || 60;
+        const cursorXFromRight = rect.right - e.clientX;
+        if (cursorXFromRight > psWidth) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+
+        const currentOptions = priceScale.options();
+        if (currentOptions.autoScale) {
+            priceScale.applyOptions({ autoScale: false });
+        }
+
+        const margins = currentOptions.scaleMargins || { top: 0.1, bottom: 0.25 };
+        let top = margins.top;
+        let bottom = margins.bottom;
+        const totalMargin = top + bottom;
+        if (totalMargin === 0) return;
+
+        const delta = e.deltaY > 0 ? 0.025 : -0.025;
+        const topRatio = top / totalMargin;
+        const bottomRatio = bottom / totalMargin;
+
+        let newTop = top + (delta * topRatio);
+        let newBottom = bottom + (delta * bottomRatio);
+
+        newTop = Math.max(0.01, Math.min(0.45, newTop));
+        newBottom = Math.max(0.01, Math.min(0.45, newBottom));
+
+        if (newTop + newBottom > 0.9) {
+            const scale = 0.9 / (newTop + newBottom);
+            newTop *= scale;
+            newBottom *= scale;
+        }
+
+        priceScale.applyOptions({
+            scaleMargins: { top: newTop, bottom: newBottom }
+        });
+    };
+
+    this.chartContainer.addEventListener('wheel', this._priceScaleWheelHandler, { passive: false, capture: true });
+    // ========================================================================
+}
 
     _fixStuckAxisDrag() {
         if (!this._isChartValid()) return;
@@ -5022,49 +5095,73 @@ class ChartManager {
         this._pendingTrimParams = null;
     }
 
-    destroy() {
-        this._destroyed = true;
-        this._clearSwitchWatchdog();
-        if (this._bgTitleInterval) { clearInterval(this._bgTitleInterval); this._bgTitleInterval = null; }
-        if (this._periodicSyncInterval) { clearInterval(this._periodicSyncInterval); this._periodicSyncInterval = null; }
-        if (this._quarantineTimeout) { clearTimeout(this._quarantineTimeout); this._quarantineTimeout = null; }
-        if (this._titleUpdateTimeout) { clearTimeout(this._titleUpdateTimeout); this._titleUpdateTimeout = null; }
-        if (this._indicatorsUpdateTimeout) { clearTimeout(this._indicatorsUpdateTimeout); this._indicatorsUpdateTimeout = null; }
-        this._abortAllProcesses();
-        if (window._dailySeparator && typeof window._dailySeparator.destroy === 'function') { window._dailySeparator.destroy(); window._dailySeparator = null; }
-        if (window._sessionHighlighter && typeof window._sessionHighlighter.destroy === 'function') { window._sessionHighlighter.destroy(); window._sessionHighlighter = null; }
-        if (this._candleCheckerTimeout) clearTimeout(this._candleCheckerTimeout);
-        if (this._prewarmTimer) { clearTimeout(this._prewarmTimer); this._prewarmTimer = null; }   // [FIX-PREWARM]
-        if (this._trimDebounceTimeout) clearTimeout(this._trimDebounceTimeout);
-        // [ШАГ 1] Удалён clearTimeout(this._drawingsFinalUpdateTimeout)
-        if (this._scrollStopTimeout) clearTimeout(this._scrollStopTimeout);
-        if (this._priceUpdateRafId) { cancelAnimationFrame(this._priceUpdateRafId); this._priceUpdateRafId = null; }
-        if (this._crosshairRafId) { cancelAnimationFrame(this._crosshairRafId); this._crosshairRafId = null; }
-        // [ШАГ 1] Удалён cancelAnimationFrame(this._drawingsRafId)
-        if (this._panelsSyncRafId) { cancelAnimationFrame(this._panelsSyncRafId); this._panelsSyncRafId = null; }
-        if (this._autoScrollTimeout) { clearTimeout(this._autoScrollTimeout); this._autoScrollTimeout = null; }
-        if (this._globalMouseUpHandler) window.removeEventListener('mouseup', this._globalMouseUpHandler, true);
-        if (this._resizeHandler) window.removeEventListener('resize', this._resizeHandler);
-        if (this._blurHandler) window.removeEventListener('blur', this._blurHandler);
-        if (this._mouseLeaveHandler && this.chartContainer) this.chartContainer.removeEventListener('mouseleave', this._mouseLeaveHandler);
-        if (this._wheelHandler && this.chartContainer) this.chartContainer.removeEventListener('wheel', this._wheelHandler);
-        document.removeEventListener('visibilitychange', this._visibilityHandler);
-        if (this._resizeObserver) this._resizeObserver.disconnect();
-        if (this._chartContainerResizeObserver) this._chartContainerResizeObserver.disconnect();
-        if (this._containerResizeTimeout) clearTimeout(this._containerResizeTimeout);
-        if (this._verticalZoomTimeout) clearTimeout(this._verticalZoomTimeout);
-        if (this._chartTypeSwitchTimeout) clearTimeout(this._chartTypeSwitchTimeout);
-        if (this.timerManager && typeof this.timerManager.destroy === 'function') this.timerManager.destroy();
-        if (this.chart) { this.chart.remove(); this.chart = null; }
-        if (this._symbolSwitchOverlay && this._symbolSwitchOverlay.parentNode) this._symbolSwitchOverlay.parentNode.removeChild(this._symbolSwitchOverlay);
-        this._symbolSwitchOverlay = null;
-        this.chartData = [];
-        this._candleTimeMap.clear();
-        this._formatCache.clear();
-        this._symbolChangeCallbacks = [];
-        this._colorChangeCallbacks = [];
+ destroy() {
+    this._destroyed = true;
+    this._clearSwitchWatchdog();
+    if (this._bgTitleInterval) { clearInterval(this._bgTitleInterval); this._bgTitleInterval = null; }
+    if (this._periodicSyncInterval) { clearInterval(this._periodicSyncInterval); this._periodicSyncInterval = null; }
+    if (this._quarantineTimeout) { clearTimeout(this._quarantineTimeout); this._quarantineTimeout = null; }
+    if (this._titleUpdateTimeout) { clearTimeout(this._titleUpdateTimeout); this._titleUpdateTimeout = null; }
+    if (this._indicatorsUpdateTimeout) { clearTimeout(this._indicatorsUpdateTimeout); this._indicatorsUpdateTimeout = null; }
+    this._abortAllProcesses();
+    if (window._dailySeparator && typeof window._dailySeparator.destroy === 'function') { window._dailySeparator.destroy(); window._dailySeparator = null; }
+    if (window._sessionHighlighter && typeof window._sessionHighlighter.destroy === 'function') { window._sessionHighlighter.destroy(); window._sessionHighlighter = null; }
+    if (this._candleCheckerTimeout) clearTimeout(this._candleCheckerTimeout);
+    if (this._prewarmTimer) { clearTimeout(this._prewarmTimer); this._prewarmTimer = null; }
+    if (this._trimDebounceTimeout) clearTimeout(this._trimDebounceTimeout);
+    if (this._scrollStopTimeout) clearTimeout(this._scrollStopTimeout);
+    if (this._priceUpdateRafId) { cancelAnimationFrame(this._priceUpdateRafId); this._priceUpdateRafId = null; }
+    if (this._crosshairRafId) { cancelAnimationFrame(this._crosshairRafId); this._crosshairRafId = null; }
+    if (this._panelsSyncRafId) { cancelAnimationFrame(this._panelsSyncRafId); this._panelsSyncRafId = null; }
+    if (this._autoScrollTimeout) { clearTimeout(this._autoScrollTimeout); this._autoScrollTimeout = null; }
+    if (this._globalMouseUpHandler) window.removeEventListener('mouseup', this._globalMouseUpHandler, true);
+    if (this._resizeHandler) window.removeEventListener('resize', this._resizeHandler);
+    if (this._blurHandler) window.removeEventListener('blur', this._blurHandler);
+    if (this._mouseLeaveHandler && this.chartContainer) this.chartContainer.removeEventListener('mouseleave', this._mouseLeaveHandler);
+    
+    // === ОЧИСТКА ВЕРТИКАЛЬНОГО ЗУМА КОЛЕСИКОМ НА ШКАЛЕ ===
+    if (this._priceScaleWheelHandler && this.chartContainer) {
+        this.chartContainer.removeEventListener('wheel', this._priceScaleWheelHandler, { capture: true });
     }
+    this._priceScaleWheelHandler = null;
+    // =====================================================
 
+    if (this._wheelHandler && this.chartContainer) this.chartContainer.removeEventListener('wheel', this._wheelHandler);
+    document.removeEventListener('visibilitychange', this._visibilityHandler);
+    if (this._resizeObserver) this._resizeObserver.disconnect();
+    if (this._chartContainerResizeObserver) this._chartContainerResizeObserver.disconnect();
+    if (this._containerResizeTimeout) clearTimeout(this._containerResizeTimeout);
+    if (this._verticalZoomTimeout) clearTimeout(this._verticalZoomTimeout);
+    if (this._chartTypeSwitchTimeout) clearTimeout(this._chartTypeSwitchTimeout);
+    if (this.timerManager && typeof this.timerManager.destroy === 'function') this.timerManager.destroy();
+    if (this.chart) { this.chart.remove(); this.chart = null; }
+    if (this._symbolSwitchOverlay && this._symbolSwitchOverlay.parentNode) this._symbolSwitchOverlay.parentNode.removeChild(this._symbolSwitchOverlay);
+    this._symbolSwitchOverlay = null;
+
+    // ====== CONTEXT MENU: очистка обработчиков ======
+    if (this._contextMenuHandler && this.chartContainer) {
+        this.chartContainer.removeEventListener('contextmenu', this._contextMenuHandler, true);
+    }
+    if (this._documentClickHideCtx) {
+        document.removeEventListener('click', this._documentClickHideCtx, true);
+    }
+    if (this._ctxMenuKeydownHandler) {
+        document.removeEventListener('keydown', this._ctxMenuKeydownHandler);
+    }
+    if (this._ctxMenuEl && this._ctxMenuEl.parentNode) {
+        this._ctxMenuEl.parentNode.removeChild(this._ctxMenuEl);
+    }
+    this._ctxMenuEl = null;
+    this._contextMenuHandler = null;
+    this._documentClickHideCtx = null;
+    this._ctxMenuKeydownHandler = null;
+
+    this.chartData = [];
+    this._candleTimeMap.clear();
+    this._formatCache.clear();
+    this._symbolChangeCallbacks = [];
+    this._colorChangeCallbacks = [];
+}
     // =============== COORDINATES ===============
     saveCurrentTimePosition() {
         if (!this._isChartValid() || !this.chartData.length) return null;
@@ -6037,7 +6134,283 @@ class ChartManager {
     }
 
     async waitForSeriesReady() { return this.waitForReady(); }
+// =============== CONTEXT MENU (ТФ по правому клику) ===============
+/**
+ * Строит DOM-меню один раз. Дальше только показываем/прячем и подсвечиваем
+ * активный таймфрейм.
+ */
+// =============== CONTEXT MENU (ТФ по правому клику) ===============
+_buildContextMenu() {
+    if (this._ctxMenuEl) return;
+    try {
+        const menu = document.createElement('div');
+        menu.className = 'vp-ctx-tf-menu';
+        menu.style.cssText = [
+            'position:fixed', 'z-index:9999', 'display:none',
+            'min-width:120px', 'padding:4px 0',
+            'background:#131722', 'border:1px solid #2a2e39',
+            'border-radius:6px', 'box-shadow:0 6px 20px rgba(0,0,0,.55)',
+            'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
+            'font-size:12px', 'color:#d1d4dc', 'user-select:none'
+        ].join(';');
 
+        const labels = (typeof TF_LABELS !== 'undefined') ? TF_LABELS : {
+            '1m':'1 мин','3m':'3 мин','5m':'5 мин','15m':'15 мин','30m':'30 мин',
+            '1h':'1 час','2h':'2 часа','4h':'4 часа','6h':'6 часов','12h':'12 часов',
+            '1d':'1 день','1w':'1 неделя','1M':'1 месяц'
+        };
+        const groups = [
+            ['1m','3m','5m','15m','30m'],
+            ['1h','2h','4h','6h','12h'],
+            ['1d','1w','1M']
+        ];
+        groups.forEach((group, gi) => {
+            group.forEach(tf => {
+                if (!(tf in labels)) return;
+                const item = document.createElement('div');
+                item.className = 'vp-ctx-tf-item';
+                item.dataset.tf = tf;
+                item.textContent = labels[tf];
+                item.style.cssText = [
+                    'padding:6px 14px', 'cursor:pointer',
+                    'display:flex', 'align-items:center', 'justify-content:space-between',
+                    'gap:10px', 'white-space:nowrap', 'transition:background .08s'
+                ].join(';');
+                item.addEventListener('mouseenter', () => { item.style.background = '#2a2e39'; });
+                item.addEventListener('mouseleave', () => {
+                    if (!item.classList.contains('vp-ctx-tf-active')) item.style.background = '';
+                });
+
+                // [FIX] Клик по пункту меню:
+                //   1) актуальный ТФ берём из графика (this.currentInterval),
+                //      а не из timeframeManager.currentInterval — он мог
+                //      рассинхронизироваться, если ТФ меняли в обход менеджера;
+                //   2) пытаемся «кликнуть» реальную кнопку в шапке — тогда
+                //      сработают ВСЕ её обработчики (подсветка, смена ТФ, ...);
+                //   3) fallback — прямой вызов timeframeManager.switchToTimeframe.
+                item.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this._hideContextMenu();
+
+                    const activeTf = this.currentInterval ||
+                        (window.timeframeManager && window.timeframeManager.currentInterval);
+                    if (tf === activeTf) {
+                        // График уже на этом ТФ — просто синхронизируем подсветку.
+                        try {
+                            if (window.timeframeManager &&
+                                typeof window.timeframeManager._syncTimeframeButtons === 'function') {
+                                window.timeframeManager._syncTimeframeButtons(tf);
+                            }
+                        } catch (err) {}
+                        return;
+                    }
+
+                    // 1) «Клик» по реальной кнопке в шапке
+                    const headerBtn = this._findHeaderTfButton(tf);
+                    if (headerBtn) {
+                        try {
+                            headerBtn.click();
+                            return;
+                        } catch (err) {
+                            console.warn('[CTX-MENU] headerBtn.click() упал:', err);
+                        }
+                    }
+
+                    // 2) Fallback — через TimeframeManager
+                    if (window.timeframeManager &&
+                        typeof window.timeframeManager.switchToTimeframe === 'function') {
+                        try {
+                            window.timeframeManager.switchToTimeframe(tf);
+                        } catch (err) {
+                            console.warn('[CTX-MENU] timeframeManager.switchToTimeframe упал:', err);
+                            try { this.switchInterval(tf); } catch (e2) { console.warn(e2); }
+                        }
+                    } else {
+                        try { this.switchInterval(tf); } catch (err) { console.warn(err); }
+                    }
+                });
+
+                menu.appendChild(item);
+            });
+            if (gi < groups.length - 1) {
+                const sep = document.createElement('div');
+                sep.style.cssText = 'height:1px;background:#2a2e39;margin:4px 8px';
+                menu.appendChild(sep);
+            }
+        });
+
+        menu.addEventListener('click', (e) => e.stopPropagation());
+        menu.addEventListener('contextmenu', (e) => e.preventDefault());
+        document.body.appendChild(menu);
+        this._ctxMenuEl = menu;
+        this._updateContextMenuActiveTf();
+    } catch (e) {
+        console.error('[CTX-MENU] Ошибка при создании меню:', e);
+    }
+}
+_updateContextMenuActiveTf() {
+    if (!this._ctxMenuEl) return;
+
+    // [FIX] Берём актуальный ТФ из графика (this.currentInterval).
+    // timeframeManager.currentInterval мог рассинхронизироваться, если
+    // переключение шло в обход менеджера (например, кнопкой в шапке со
+    // своим onclick). Тогда в меню подсвечивался бы «старый» пункт.
+    const activeTf = this.currentInterval ||
+        (window.timeframeManager && window.timeframeManager.currentInterval) ||
+        null;
+
+    const items = this._ctxMenuEl.querySelectorAll('.vp-ctx-tf-item');
+    items.forEach(it => {
+        const active = it.dataset.tf === activeTf;
+        it.classList.toggle('vp-ctx-tf-active', active);
+        it.style.background = active ? '#2a2e39' : '';
+        it.style.fontWeight = active ? '600' : '400';
+    });
+}
+/**
+ * [CTX-MENU] Находит в шапке/панели кнопку таймфрейма для tf, чтобы
+ * её «кликнуть» и запустить ВСЕ её обработчики (подсветка активного
+ * класса, смена ТФ, что там ещё навешено).
+ *
+ * Порядок поиска:
+ *   1) по data-tf / data-timeframe / data-interval;
+ *   2) fallback — по тексту кнопки (для шапки без data-атрибутов).
+ *
+ * Пункты собственного контекстного меню (.vp-ctx-tf-menu) игнорируются.
+ *
+ * Возвращает Element | null.
+ */
+_findHeaderTfButton(tf) {
+    if (!tf) return null;
+    const isCtx = (el) => this._ctxMenuEl && this._ctxMenuEl.contains(el);
+
+    // 1) По data-атрибутам (самый надёжный путь)
+    const attrSelectors = [
+        `[data-tf="${tf}"]`,
+        `[data-timeframe="${tf}"]`,
+        `[data-interval="${tf}"]`
+    ];
+    for (const sel of attrSelectors) {
+        for (const el of document.querySelectorAll(sel)) {
+            if (isCtx(el)) continue;
+            // только кликабельные/интерактивные элементы
+            if (el.tagName === 'BUTTON' ||
+                el.getAttribute('role') === 'button' ||
+                el.classList.contains('timeframe-item') ||
+                el.classList.contains('tf-btn') ||
+                el.classList.contains('timeframe-btn') ||
+                typeof el.onclick === 'function') {
+                return el;
+            }
+        }
+    }
+
+    // 2) Fallback по тексту кнопки в пределах шапки/тулбара
+    const textMap = {
+        '1m':  ['1m','1м','1 мин','1M'],
+        '3m':  ['3m','3м','3 мин','3M'],
+        '5m':  ['5m','5м','5 мин','5M'],
+        '15m': ['15m','15м','15 мин','15M'],
+        '30m': ['30m','30м','30 мин','30M'],
+        '1h':  ['1h','1ч','1 час'],
+        '2h':  ['2h','2ч','2 часа'],
+        '4h':  ['4h','4ч','4 часа'],
+        '6h':  ['6h','6ч','6 часов'],
+        '12h': ['12h','12ч','12 часов'],
+        '1d':  ['1d','1д','1 день','1D'],
+        '1w':  ['1w','1н','1 неделя'],
+        // [FIX] Убрали '1M' из списка месяца: в шапке кнопка "1M"
+        // (заглавная M) означает 1 МИНУТУ, а не месяц. Без этой
+        // правки выбор «1 месяц» из контекстного меню кликал по
+        // 1-минутной кнопке, и переключение молча проглатывалось.
+        '1M':  ['1мес','1 месяц'],
+    };
+    const cands = (textMap[tf] || [tf]).map(s => s.toLowerCase());
+    const root = document.querySelector('header, .header-toolbar, .top-panel, .toolbar, .top-bar')
+                 || document.body;
+    for (const btn of root.querySelectorAll('button, [role="button"], .btn')) {
+        if (isCtx(btn)) continue;
+        const t = (btn.textContent || '').trim().toLowerCase();
+        if (!t || t.length > 20) continue;
+        if (cands.includes(t)) return btn;
+    }
+    return null;
+}
+_hitTestDrawing(clientX, clientY) {
+    if (!this._isChartValid()) return false;
+    const canvas = this.chartContainer.querySelector('canvas');
+    if (!canvas) return false;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return false;
+    const managers = [
+        window.trendLineManager, window.rayManager, window.rulerLineManager,
+        window.alertLineManager, window.textManager, window.tradeLevelManager
+    ];
+    const tolerance = 6;
+    for (const m of managers) {
+        if (!m) continue;
+        try {
+            if (typeof m.hitTest === 'function' && m.hitTest(x, y, tolerance)) return true;
+            if (typeof m.isPointOnDrawing === 'function' && m.isPointOnDrawing(x, y, tolerance)) return true;
+            if (typeof m.getObjectAtPoint === 'function' && m.getObjectAtPoint(x, y, tolerance)) return true;
+            const arr = m.lines || m.objects || m.items || m.drawings;
+            if (Array.isArray(arr)) {
+                for (const d of arr) {
+                    if (!d) continue;
+                    if (typeof d.hitTest === 'function' && d.hitTest(x, y, tolerance)) return true;
+                    if (typeof d.isPointOn === 'function' && d.isPointOn(x, y, tolerance)) return true;
+                }
+            }
+        } catch (e) {}
+    }
+    return false;
+}
+
+_onChartContextMenu(e) {
+    if (!this._ctxMenuEl) {
+        this._buildContextMenu();
+        if (!this._ctxMenuEl) return;
+    }
+    if (this._ctxMenuEl.style && this._ctxMenuEl.style.display === 'block') {
+        this._hideContextMenu();
+        return;
+    }
+    if (!this.chartContainer) return;
+    const rect = this.chartContainer.getBoundingClientRect();
+    const inside = e.clientX >= rect.left && e.clientX <= rect.right &&
+                   e.clientY >= rect.top  && e.clientY <= rect.bottom;
+    if (!inside) return;
+    try {
+        if (this._hitTestDrawing(e.clientX, e.clientY)) return;
+    } catch (err) {
+        console.warn('[CTX-MENU] hitTest error:', err);
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    this._updateContextMenuActiveTf();
+    const menu = this._ctxMenuEl;
+    menu.style.display = 'block';
+    const mw = menu.offsetWidth;
+    const mh = menu.offsetHeight;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = e.clientX;
+    let top  = e.clientY;
+    if (left + mw > vw - 8) left = vw - mw - 8;
+    if (top  + mh > vh - 8) top  = vh - mh - 8;
+    if (left < 8) left = 8;
+    if (top  < 8) top  = 8;
+    menu.style.left = left + 'px';
+    menu.style.top  = top  + 'px';
+}
+
+_hideContextMenu() {
+    if (this._ctxMenuEl && this._ctxMenuEl.style) {
+        this._ctxMenuEl.style.display = 'none';
+    }
+}
     // =============== DRAWINGS ===============
     // [ШАГ 1] Из блока DRAWINGS оставлен только manualAutoScale().
     // scheduleDrawingsUpdate / requestDrawingsRedraw / _performDrawingsRedraw — удалены,
