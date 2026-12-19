@@ -1806,7 +1806,7 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
         this.chartContainer.addEventListener('wheel', this._wheelHandler, { passive: true });
     }
 
-setupEventListeners() {
+ setupEventListeners() {
     let resizeTimeout;
     this._resizeHandler = () => {
         clearTimeout(resizeTimeout);
@@ -1861,6 +1861,8 @@ setupEventListeners() {
 
     // ====== CONTEXT MENU: таймфреймы на правом клике по пустому месту ======
     this._contextMenuHandler = (e) => this._onChartContextMenu(e);
+    // capture=true КРИТИЧЕН: LW перехватывает contextmenu на canvas через stopPropagation.
+    // Слушаем в capture-фазе (сверху вниз), чтобы сработать РАНЬШЕ, чем LW поглотит событие.
     this.chartContainer.addEventListener('contextmenu', this._contextMenuHandler, true);
 
     this._documentClickHideCtx = (e) => {
@@ -1878,58 +1880,6 @@ setupEventListeners() {
     window.addEventListener('scroll', () => this._hideContextMenu(), true);
 
     this._buildContextMenu();
-
-    // ========================================================================
-    // === ВЕРТИКАЛЬНЫЙ ЗУМ КОЛЕСИКОМ НА ЦЕНОВОЙ ШКАЛЕ ===
-    // ========================================================================
-    this._priceScaleWheelHandler = (e) => {
-        if (!this._isChartValid() || !this.chart) return;
-        const priceScale = this.chart.priceScale('right');
-        if (!priceScale) return;
-
-        const rect = this.chartContainer.getBoundingClientRect();
-        const psWidth = priceScale.width() || 60;
-        const cursorXFromRight = rect.right - e.clientX;
-        if (cursorXFromRight > psWidth) return;
-
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-
-        const currentOptions = priceScale.options();
-        if (currentOptions.autoScale) {
-            priceScale.applyOptions({ autoScale: false });
-        }
-
-        const margins = currentOptions.scaleMargins || { top: 0.1, bottom: 0.25 };
-        let top = margins.top;
-        let bottom = margins.bottom;
-        const totalMargin = top + bottom;
-        if (totalMargin === 0) return;
-
-        const delta = e.deltaY > 0 ? 0.025 : -0.025;
-        const topRatio = top / totalMargin;
-        const bottomRatio = bottom / totalMargin;
-
-        let newTop = top + (delta * topRatio);
-        let newBottom = bottom + (delta * bottomRatio);
-
-        newTop = Math.max(0.01, Math.min(0.45, newTop));
-        newBottom = Math.max(0.01, Math.min(0.45, newBottom));
-
-        if (newTop + newBottom > 0.9) {
-            const scale = 0.9 / (newTop + newBottom);
-            newTop *= scale;
-            newBottom *= scale;
-        }
-
-        priceScale.applyOptions({
-            scaleMargins: { top: newTop, bottom: newBottom }
-        });
-    };
-
-    this.chartContainer.addEventListener('wheel', this._priceScaleWheelHandler, { passive: false, capture: true });
-    // ========================================================================
 }
 
     _fixStuckAxisDrag() {
@@ -5095,7 +5045,7 @@ setupEventListeners() {
         this._pendingTrimParams = null;
     }
 
- destroy() {
+  destroy() {
     this._destroyed = true;
     this._clearSwitchWatchdog();
     if (this._bgTitleInterval) { clearInterval(this._bgTitleInterval); this._bgTitleInterval = null; }
@@ -5118,14 +5068,6 @@ setupEventListeners() {
     if (this._resizeHandler) window.removeEventListener('resize', this._resizeHandler);
     if (this._blurHandler) window.removeEventListener('blur', this._blurHandler);
     if (this._mouseLeaveHandler && this.chartContainer) this.chartContainer.removeEventListener('mouseleave', this._mouseLeaveHandler);
-    
-    // === ОЧИСТКА ВЕРТИКАЛЬНОГО ЗУМА КОЛЕСИКОМ НА ШКАЛЕ ===
-    if (this._priceScaleWheelHandler && this.chartContainer) {
-        this.chartContainer.removeEventListener('wheel', this._priceScaleWheelHandler, { capture: true });
-    }
-    this._priceScaleWheelHandler = null;
-    // =====================================================
-
     if (this._wheelHandler && this.chartContainer) this.chartContainer.removeEventListener('wheel', this._wheelHandler);
     document.removeEventListener('visibilitychange', this._visibilityHandler);
     if (this._resizeObserver) this._resizeObserver.disconnect();
@@ -5140,6 +5082,7 @@ setupEventListeners() {
 
     // ====== CONTEXT MENU: очистка обработчиков ======
     if (this._contextMenuHandler && this.chartContainer) {
+        // capture=true должен совпадать с addEventListener
         this.chartContainer.removeEventListener('contextmenu', this._contextMenuHandler, true);
     }
     if (this._documentClickHideCtx) {
