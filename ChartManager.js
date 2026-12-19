@@ -1705,107 +1705,129 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
     _setupPanelsSync() {}
 
     // =============== SUBSCRIPTIONS ===============
-    setupOptimizedSubscriptions() {
-        if (!this.chart || !this.chart.timeScale()) return;
-        // [PERF-PAN] ChartManager синхронизирует панели ОДНИМ rAF на все панели.
-        // IndicatorPanelManager видит этот флаг и не дублирует синхронизацию
-        // своим отдельным rAF на каждую панель (раньше setVisibleLogicalRange
-        // вызывался дважды за кадр на панель + лишний echo-обработчик с
-        // matches(':hover') — принудительный recalc стиля каждый кадр).
-        this._panelsSyncActive = true;
+  setupOptimizedSubscriptions() {
+    if (!this.chart || !this.chart.timeScale()) return;
+    
+    // [PERF-PAN] ChartManager синхронизирует панели ОДНИМ rAF на все панели.
+    this._panelsSyncActive = true;
 
-        this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
-            if (!this._isChartValid()) return;
-            const now = performance.now();
-            this._isScrollingFast = (now - this._lastScrollTime) < 40;
-            this._isScrolling = true;
-            this._lastScrollTime = now;
-            this._lastVisibleRange = range;
+    this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+        if (!this._isChartValid()) return;
+        const now = performance.now();
+        this._isScrollingFast = (now - this._lastScrollTime) < 40;
+        this._isScrolling = true;
+        this._lastScrollTime = now;
+        this._lastVisibleRange = range;
 
-            if (range && this.chartData && this.chartData.length > 0) {
-                const lastIndex = this.chartData.length - 1;
-                this._isViewingHistory = range.to < lastIndex;
+        if (range && this.chartData && this.chartData.length > 0) {
+            const lastIndex = this.chartData.length - 1;
+            this._isViewingHistory = range.to < lastIndex;
+        }
+        
+        this._checkHistoryPreloadLive(range);
+        
+        clearTimeout(this._scrollStopTimeout);
+
+        this._scrollStopTimeout = setTimeout(() => {
+            this._isScrolling = false;
+            this._isScrollingFast = false;
+            
+            try {
+                const barSpacing = this.chart?.timeScale()?.options()?.barSpacing;
+                if (barSpacing) this._pendingBarSpacing = barSpacing;
+            } catch (e) {}
+            
+            if (this._pendingBarSpacing && this._pendingBarSpacing !== this._lastSavedBarSpacing) {
+                this._lastSavedBarSpacing = this._pendingBarSpacing;
+                this._savedBarSpacing = this._pendingBarSpacing;
+                localStorage.setItem('chartBarSpacing', this._pendingBarSpacing);
             }
-            // [HIST-FIX] Проверяем левый край ПРЯМО ВО ВРЕМЯ скролла (троттлинг 120 мс),
-            // а не только через 150 мс после остановки. Иначе быстрая прокрутка на 1m
-            // успевала доехать до пустого края раньше, чем вообще стартовала загрузка.
-            this._checkHistoryPreloadLive(range);
-            // [PERF-GATE2] Убран timeScale().options() на каждое событие: это КЛОН
-            // всего объекта опций на каждый кадр скролла/зума (мусор для GC).
-            // barSpacing теперь читается один раз при остановке скролла (ниже).
-            clearTimeout(this._scrollStopTimeout);
-            // [ШАГ 1] Удалено this._pendingDrawingsRedraw = true;
+            
+            this._applyPendingTrim();
+            this.onVisibleLogicalRangeChange(this._lastVisibleRange);
+        }, 150);
 
-            this._scrollStopTimeout = setTimeout(() => {
-                this._isScrolling = false;
-                this._isScrollingFast = false;
-                // [PERF-GATE2] читаем barSpacing один раз при остановке
-                try {
-                    const barSpacing = this.chart?.timeScale()?.options()?.barSpacing;
-                    if (barSpacing) this._pendingBarSpacing = barSpacing;
-                } catch (e) {}
-                if (this._pendingBarSpacing && this._pendingBarSpacing !== this._lastSavedBarSpacing) {
-                    this._lastSavedBarSpacing = this._pendingBarSpacing;
-                    this._savedBarSpacing = this._pendingBarSpacing;
-                    localStorage.setItem('chartBarSpacing', this._pendingBarSpacing);
-                }
-                this._applyPendingTrim();
-                this.onVisibleLogicalRangeChange(this._lastVisibleRange);
-                // [ШАГ 1] Удалён блок if (this._pendingDrawingsRedraw) { ... }
-            }, 150);
-
-            // [PERF-GATE2] Убран timerManager._primitive.requestRedraw() на каждое
-            // событие range: при изменении диапазона график и так перерисовывается,
-            // примитив отрисуется в том же кадре — вызов лишь плодил инвалидации.
-
-            if (range && this.indicatorManager?.panelManager && !this._isSyncing) {
-                // [CROSSHAIR-PERF] panels — Map: раньше panels.length был undefined,
-                // и синхронизация панелей при скролле НЕ выполнялась никогда.
-                const panels = this._getPanelsList();
-                if (panels.length > 0 && !this._panelsSyncRafId) {
-                    this._panelsSyncRafId = requestAnimationFrame(() => {
-                        this._panelsSyncRafId = null;
-                        // [TF-SWITCH] Во время переключения символа/таймфрейма панели НЕ синхронизируем:
-                        // их серии ещё содержат данные СТАРОГО ТФ, а новый диапазон главного графика
-                        // показывал бы в них «чужое» окно — визуально гэпы/мусор, пока не приедет
-                        // пересчёт индикаторов. После пересчёта панели выровняет syncPanelsNow().
-                        if (this._switchingSymbol || this._isSwitchingInterval) return;
-                        this._isSyncing = true;
-                        // [PERF-PAN] берём САМЫЙ СВЕЖИЙ диапазон (за кадр могло
-                        // прийти несколько событий) и глушим «эхо» панелей:
-                        // иначе panelRangeHandler панели отвечал бы обратной
-                        // синхронизацией главного графика на каждый кадр.
-                        const r = this._lastVisibleRange || range;
-                        const pm = this.indicatorManager?.panelManager;
-                        const prevLock = pm ? pm._rangeSyncLock : false;
-                        if (pm) pm._rangeSyncLock = true;
-                        try {
-                            const panelsNow = this._getPanelsList();
-                            for (let i = 0; i < panelsNow.length; i++) {
-                                const panel = panelsNow[i];
-                                if (panel.chart && !panel.isCollapsed) {
-                                    try { panel.chart.timeScale().setVisibleLogicalRange(r); } catch (e) {}
-                                }
+        if (range && this.indicatorManager?.panelManager && !this._isSyncing) {
+            const panels = this._getPanelsList();
+            if (panels.length > 0 && !this._panelsSyncRafId) {
+                this._panelsSyncRafId = requestAnimationFrame(() => {
+                    this._panelsSyncRafId = null;
+                    if (this._switchingSymbol || this._isSwitchingInterval) return;
+                    
+                    this._isSyncing = true;
+                    const r = this._lastVisibleRange || range;
+                    const pm = this.indicatorManager?.panelManager;
+                    const prevLock = pm ? pm._rangeSyncLock : false;
+                    if (pm) pm._rangeSyncLock = true;
+                    
+                    try {
+                        const panelsNow = this._getPanelsList();
+                        for (let i = 0; i < panelsNow.length; i++) {
+                            const panel = panelsNow[i];
+                            if (panel.chart && !panel.isCollapsed) {
+                                try { panel.chart.timeScale().setVisibleLogicalRange(r); } catch (e) {}
                             }
-                        } finally {
-                            if (pm) pm._rangeSyncLock = prevLock;
-                            this._isSyncing = false;
                         }
-                    });
+                    } finally {
+                        if (pm) pm._rangeSyncLock = prevLock;
+                        this._isSyncing = false;
+                    }
+                });
+            }
+        }
+    });
+
+    // ============================================================
+    // [FIX-VERTICAL-ZOOM] Реальное управление вертикальным зумом
+    // ============================================================
+    this._wheelHandler = (e) => {
+        if (e.ctrlKey || e.metaKey) {
+            // Обязательно preventDefault, чтобы браузер не зумил всю страницу
+            e.preventDefault();
+            e.stopPropagation();
+            
+            const ps = this.chart.priceScale('right');
+            if (!ps) return;
+            
+            const opts = ps.options();
+            const margins = opts.scaleMargins || { top: 0.1, bottom: 0.25 };
+            
+            // НАСТРОЙКА СКОРОСТИ: 
+            // 0.003 - стандартная скорость
+            // 0.008 - быстрая (агрессивная)
+            // 0.015 - очень быстрая
+            const zoomSpeed = 0.008; 
+            
+            // e.deltaY > 0 (скролл вниз) -> увеличиваем отступы (сжатие графика)
+            // e.deltaY < 0 (скролл вверх) -> уменьшаем отступы (расширение графика)
+            const change = e.deltaY > 0 ? zoomSpeed : -zoomSpeed;
+            
+            let newTop = margins.top + change;
+            let newBottom = margins.bottom + change;
+            
+            // Ограничиваем, чтобы график не схлопнулся в ноль или не исчез
+            newTop = Math.max(0.01, Math.min(0.85, newTop));
+            newBottom = Math.max(0.01, Math.min(0.85, newBottom));
+            
+            ps.applyOptions({
+                scaleMargins: { top: newTop, bottom: newBottom }
+            });
+            
+            this._isVerticalZooming = true;
+            clearTimeout(this._verticalZoomTimeout);
+            this._verticalZoomTimeout = setTimeout(() => { 
+                this._isVerticalZooming = false;
+                // Синхронизируем шкалу объемов после окончания зума
+                if (typeof this._applyVolumeScaleOptions === 'function') {
+                    this._applyVolumeScaleOptions();
                 }
-            }
-        });
-
-        this._wheelHandler = (e) => {
-            if (e.ctrlKey || e.metaKey) {
-                this._isVerticalZooming = true;
-                clearTimeout(this._verticalZoomTimeout);
-                this._verticalZoomTimeout = setTimeout(() => { this._isVerticalZooming = false; }, 150);
-            }
-        };
-        this.chartContainer.addEventListener('wheel', this._wheelHandler, { passive: true });
-    }
-
+            }, 150);
+        }
+    };
+    
+    // ВАЖНО: { passive: false } необходим для работы e.preventDefault()
+    this.chartContainer.addEventListener('wheel', this._wheelHandler, { passive: false });
+}
  setupEventListeners() {
     let resizeTimeout;
     this._resizeHandler = () => {
