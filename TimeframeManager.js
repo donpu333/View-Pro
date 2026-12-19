@@ -1,5 +1,3 @@
-
-
 const DEFAULT_OPTIONS = {
     restoreViewportOnSwitch: false,  // TF6: по умолчанию поведение прежнее (не восстанавливаем)
     switchDebounceMs: 40,            // [FIX-FAST-SWITCH3] было 100 мс: старт переключения
@@ -326,8 +324,6 @@ class TimeframeManager {
             this._addListener(autoScaleBtn, 'click', (e) => { e.stopPropagation(); this.autoScaleChart(); });
         }
         // [LOGSCALE] Кнопка «Л» — логарифмическая шкала.
-        // Логика переключения живёт в ChartManager.toggleLogScale(),
-        // здесь только привязка клика (та же схема, что у кнопки «A»).
         const logScaleBtn = document.getElementById('logScaleButton');
         if (logScaleBtn) {
             this._addListener(logScaleBtn, 'click', (e) => {
@@ -364,9 +360,7 @@ class TimeframeManager {
         if (this._destroyed) return;
 
         // TF7: повторное нажатие до завершения switchSymbol запускало ВТОРОЙ
-        // параллельный переход. Оба вычисляли newType из одного и того же
-        // currentMarketType, поэтому оба переключали в одну сторону — второе
-        // нажатие не отменяло первое и не давало «вернуться назад».
+        // параллельный переход.
         if (this._marketSwitchInFlight) {
             console.log('⏳ Alt+T: смена рынка ещё идёт, повторное нажатие проигнорировано');
             return;
@@ -384,34 +378,157 @@ class TimeframeManager {
             .finally(() => { this._marketSwitchInFlight = false; });
     }
 
+    // ============================================================================
+    // [TF-SYNC] Синхронизация currentInterval с графиком.
+    // Нужна, если UI сменил ТФ в обход TimeframeManager (например, кнопка в
+    // шапке имеет свой обработчик, который напрямую вызывает chartManager
+    // и не обновляет this.currentInterval). Тогда внутренняя проверка
+    // `tf === this.currentInterval` ложно срабатывает, и клик из контекстного
+    // меню молча проглатывается: «график уже на этом ТФ» — но подсветка нет.
+    // ============================================================================
+    _syncCurrentIntervalFromChart() {
+        const cm = this.chartManager;
+        if (!cm) return;
+        // не трогаем, пока график в середине переключения
+        if (cm._switchingSymbol || cm._isSwitchingInterval) return;
+        if (cm.currentInterval && cm.currentInterval !== this.currentInterval) {
+            console.warn('[TF-SYNC] currentInterval рассинхронизирован:',
+                this.currentInterval, '→', cm.currentInterval);
+            this.currentInterval = cm.currentInterval;
+        }
+    }
+
+    // ============================================================================
+    // [TF-UI] Универсальная подсветка кнопок ТФ в шапке и панели.
+    // Обновляет всё, что похоже на кнопку ТФ: по data-tf / data-timeframe /
+    // data-interval / .timeframe-item / по тексту (fallback).
+    // Не трогает пункты контекстного меню (.vp-ctx-tf-menu).
+    // ============================================================================
+   _syncTimeframeButtons(activeTf) {
+    if (!activeTf) return;
+
+    const seen = new Set();
+
+    // Исключаем пункты контекстного меню (у них тоже есть data-tf)
+    const isCtx = (el) => el.closest && el.closest('.vp-ctx-tf-menu');
+
+    // 1) По data-атрибутам (самый надёжный путь)
+    const attrSel = '[data-tf], [data-timeframe], [data-interval]';
+    document.querySelectorAll(attrSel).forEach(el => {
+        if (isCtx(el)) return;
+        const elTf = el.dataset?.tf || el.dataset?.timeframe || el.dataset?.interval;
+        if (!elTf) return;
+        seen.add(el);
+        el.classList.toggle('active', elTf === activeTf);
+    });
+
+    // 2) Legacy .timeframe-item без data-атрибутов — на всякий случай
+    document.querySelectorAll('.timeframe-item').forEach(el => {
+        if (seen.has(el)) return;
+        if (isCtx(el)) return;
+        const elTf = el.dataset?.tf;
+        if (!elTf) return;
+        seen.add(el);
+        el.classList.toggle('active', elTf === activeTf);
+    });
+
+    // 3) Fallback: если по data-атрибутам ничего не нашли — ищем по тексту
+    //    в пределах шапки/тулбара (кнопки без data-tf).
+    if (seen.size === 0) {
+        const textMap = {
+            '1m':  ['1m','1м','1 мин','1M'],
+            '3m':  ['3m','3м','3 мин','3M'],
+            '5m':  ['5m','5м','5 мин','5M'],
+            '15m': ['15m','15м','15 мин','15M'],
+            '30m': ['30m','30м','30 мин','30M'],
+            '1h':  ['1h','1ч','1 час'],
+            '2h':  ['2h','2ч','2 часа'],
+            '4h':  ['4h','4ч','4 часа'],
+            '6h':  ['6h','6ч','6 часов'],
+            '12h': ['12h','12ч','12 часов'],
+            '1d':  ['1d','1д','1 день','1D'],
+            '1w':  ['1w','1н','1 неделя'],
+            // [FIX] Убрали '1M' из списка месяца: в шапке кнопка "1M"
+            // (заглавная M) означает 1 МИНУТУ, а не месяц. Без этой
+            // правки после перехода на месяц подсвечивалась 1-минутная
+            // кнопка (или ничего не подсвечивалось — в зависимости от
+            // наличия кнопки). Теперь month-режим в fallback честно
+            // ничего не подсвечивает (1-месячной кнопки в шапке нет).
+            '1M':  ['1мес','1 месяц'],
+        };
+        const cands = (textMap[activeTf] || [activeTf]).map(s => s.toLowerCase());
+        const root = document.querySelector('header, .header-toolbar, .top-panel, .toolbar, .top-bar')
+                     || document.body;
+        root.querySelectorAll('button, [role="button"], .btn').forEach(btn => {
+            if (seen.has(btn)) return;
+            if (isCtx(btn)) return;
+            const t = (btn.textContent || '').trim().toLowerCase();
+            if (!t || t.length > 20) return;
+            // [FIX] toggle вместо add(true): если раньше этот же btn
+            // получил 'active' от другого ТФ, теперь корректно снимем.
+            btn.classList.toggle('active', cands.includes(t));
+        });
+    }
+}
+
+    // ============================================================================
+    // [TF-DEBUG] Диагностика. Вызвать в консоли:
+    //   window.timeframeManager._debugTimeframeButtons()
+    // Покажет, что именно находит селектор и какие у кнопок data-tf.
+    // ============================================================================
+    _debugTimeframeButtons() {
+        console.group('[TF-DEBUG] Кнопки таймфреймов');
+        console.log('.timeframe-item:', document.querySelectorAll('.timeframe-item').length);
+        console.log('[data-tf]:', document.querySelectorAll('[data-tf]').length);
+        console.log('#currentTfBadge:', !!document.getElementById('currentTfBadge'));
+        console.log('#timeframePanel:', !!document.getElementById('timeframePanel'));
+        console.log('#timeframeHeader:', !!document.getElementById('timeframeHeader'));
+
+        const rows = [];
+        document.querySelectorAll('button, [role="button"], .timeframe-item, [data-tf]').forEach(el => {
+            const t = (el.textContent || '').trim();
+            if (!t || t.length > 20) return;
+            if (!/\d/.test(t)) return;
+            rows.push({
+                tag: el.tagName,
+                cls: el.className,
+                tf: el.dataset?.tf,
+                timeframe: el.dataset?.timeframe,
+                interval: el.dataset?.interval,
+                text: t,
+                inCtxMenu: !!(el.closest && el.closest('.vp-ctx-tf-menu')),
+            });
+        });
+        console.table(rows);
+        console.groupEnd();
+    }
+
     /**
      * TF1/TF2. Публичная точка входа больше НЕ запускает переключение напрямую,
      * а ставит его в очередь.
-     *
-     * Почему это нужно: прежний код делал `await chartManager.switchInterval(tf)`
-     * без какой-либо сериализации (AbortController создавался, но signal никуда
-     * не передавался — это отмечал и комментарий в самом коде). При двух быстрых
-     * кликах шли ДВА параллельных переключения, и результат зависел от того,
-     * чей await разрешится последним:
-     *   • оба успешны → побеждал ПЕРВЫЙ клик, последний терялся;
-     *   • первый завершался позже и видел «currentInterval !== tf» → вызывал
-     *     _rollbackTimeframe(), который откатывал УЖЕ УСПЕВШЕЕ второе
-     *     переключение и уводил WS-подписку на старый интервал.
-     * Итог того сценария (замер): badge=15m, WS=15m, localStorage=4h, график=4h.
-     *
-     * Очередь с коалесцингом даёт два свойства: параллельных switchInterval не
-     * бывает вовсе, а при серии быстрых кликов выполняется только последний.
      */
     switchToTimeframe(tf) {
         if (this._destroyed || !this._isValidTimeframe(tf)) return Promise.resolve();
-        if (tf === this.currentInterval && !this._switchQueued && !this._switchRunning) return Promise.resolve();
+
+        // [TF-SYNC] Если менеджер простаивает — подтянем currentInterval из графика.
+        // Иначе возможен ложный early-return: currentInterval протух, клик молча
+        // проглатывается, а UI остаётся на старом ТФ.
+        if (!this._switchRunning && !this._switchQueued) {
+            this._syncCurrentIntervalFromChart();
+        }
+
+        if (tf === this.currentInterval && !this._switchQueued && !this._switchRunning) {
+            // [TF-UI] Уже на этом ТФ, но UI может быть протухшим (например, кнопка
+            // в шапке не подсвечена после переключения из другого места). Синхроним.
+            this._syncTimeframeButtons(tf);
+            this._updateCurrentTfBadge(tf);
+            return Promise.resolve();
+        }
 
         this._switchQueued = tf;
 
         // Промис резолвится, когда очередь ДОРАБОТАЕТ. При серии быстрых кликов
-        // промежуточные запросы схлопываются в последний; их промисы тоже
-        // резолвятся (иначе вызывающий висел бы вечно), но применён будет
-        // только последний таймфрейм.
+        // промежуточные запросы схлопываются в последний.
         const promise = new Promise((resolve) => this._switchWaiters.push(resolve));
 
         if (this._switchRunning) return promise;   // текущая очередь подхватит _switchQueued
@@ -444,15 +561,31 @@ class TimeframeManager {
 
     async _doSwitch(tf) {
         if (this._destroyed) return;
-        if (tf === this.currentInterval) return;
+
+        // [TF-SYNC] Подтягиваем актуальный currentInterval из графика: если
+        // внешний обработчик (кнопка в шапке со своим onclick) уже сменил ТФ
+        // в обход нас, this.currentInterval мог отстать — тогда `tf ===
+        // this.currentInterval` ложно сработает и переключение не выполнится,
+        // а UI останется в старом состоянии.
+        this._syncCurrentIntervalFromChart();
+
+        if (tf === this.currentInterval) {
+            // График уже на запрошенном ТФ — просто синхронизируем UI
+            // (это чинит именно сценарий «контекстное меню → подсветка не меняется»,
+            // когда график уже был на tf, но кнопка в шапке не была подсвечена).
+            this._syncTimeframeButtons(tf);
+            this._updateCurrentTfBadge(tf);
+            return;
+        }
 
         console.log('🔄 Переключение на таймфрейм:', tf);
 
         this.saveCurrentPosition();
 
-        document.querySelectorAll('.timeframe-item').forEach(i => {
-            i.classList.toggle('active', i.dataset.tf === tf);
-        });
+        // [TF-UI] Универсальная синхронизация (ловит и .timeframe-item панели,
+        // и кнопки шапки по data-tf / data-timeframe / data-interval / тексту).
+        this._syncTimeframeButtons(tf);
+
         document.getElementById('timeframePanel')?.classList.remove('expanded');
         this._updateCurrentTfBadge(tf);
 
@@ -460,11 +593,7 @@ class TimeframeManager {
 
         try {
             const result = await this.chartManager.switchInterval(tf);
-            // [FIX-D2] ChartManager был занят (смена символа/другой ТФ) и положил
-            // переключение в свою отложенную очередь, вернув {queued:true}. Раньше
-            // метод возвращался сразу, мы принимали это за «интервал не сменился» и
-            // откатывали бейдж, а отложенное переключение всё равно применялось —
-            // график и бейдж расходились навсегда. Теперь ждём фактического результата.
+            // [FIX-D2] ChartManager был занят — ждём фактического результата.
             if (result && result.queued) {
                 const applied = await this._waitForChartSwitch(tf);
                 if (this._destroyed) return;
@@ -477,15 +606,14 @@ class TimeframeManager {
             }
         } catch (error) {
             console.error('❌ Ошибка при переключении:', error);
-            // Откатываемся, только если пользователь уже не запросил другой таймфрейм.
             if (!this._switchQueued && !this._destroyed) this._rollbackTimeframe(previousInterval);
             return;
         }
 
         if (this._destroyed) return;
 
-        // Пока мы ждали, пользователь мог кликнуть ещё раз — не трогаем UI и не
-        // откатываемся, очередь сама обработает следующий запрос.
+        // Пока мы ждали, пользователь мог кликнуть ещё раз — не трогаем UI,
+        // очередь сама обработает следующий запрос.
         if (this._switchQueued) return;
 
         if (this.chartManager.currentInterval !== tf) {
@@ -507,9 +635,7 @@ class TimeframeManager {
             try { this.chartManager._applyPriceScaleWidth?.(); } catch (e) { console.error('⚠️ _applyPriceScaleWidth:', e); }
         });
 
-        // TF5: раньше это был один блок без try/catch. Исключение в первом же
-        // rayManager обрывало всю цепочку, и trendLine/rulerLine/АЛЕРТЫ/text
-        // оставались на старом таймфрейме, хотя график уже перерисован.
+        // TF5: каждый менеджер в своём try/catch — исключение в одном не рвёт цепочку.
         requestAnimationFrame(() => {
             if (this._destroyed) return;
             for (const name of this.opts.syncManagers) {
@@ -522,18 +648,22 @@ class TimeframeManager {
             }
         });
 
-        // TF6: восстановление вьюпорта — опционально (по умолчанию выключено,
-        // чтобы не менять текущее поведение).
+        // TF6: восстановление вьюпорта — опционально.
         if (this.opts.restoreViewportOnSwitch) this.restorePosition(true);
 
         console.log('✅ Таймфрейм переключен:', tf);
 
         this.updateInstrumentInfo();
         this.loadStarredTimeframes();
+
+        // [TF-UI] Финальный проход: гарантируем, что шапка/панель/бейдж
+        // показывают именно применённый ТФ (на случай, если между await'ами
+        // пользователь успел что-то кликнуть или UI был сбит внешним кодом).
+        this._syncTimeframeButtons(this.currentInterval);
+        this._updateCurrentTfBadge(this.currentInterval);
     }
 
     // [FIX-D2] Ждём, пока ChartManager разрулит отложенное переключение.
-    // Вернём true, когда менеджер простаивает и фактический интервал равен запрошенному.
     _waitForChartSwitch(tf, timeoutMs = 15000) {
         return new Promise((resolve) => {
             const startedAt = Date.now();
@@ -567,16 +697,18 @@ class TimeframeManager {
             );
         }
 
-        document.querySelectorAll('.timeframe-item').forEach(i => {
-            i.classList.toggle('active', i.dataset.tf === previousInterval);
-        });
+        // [TF-UI] Универсальная синхронизация (вместо .timeframe-item.toggle).
+        this._syncTimeframeButtons(previousInterval);
     }
 
     _updateCurrentTfBadge(tf) {
-        const badge = document.getElementById('currentTfBadge');
-        if (badge) {
-            badge.textContent = (typeof TF_LABELS !== 'undefined' ? TF_LABELS[tf] : null) || tf;
-        }
+        const label = (typeof TF_LABELS !== 'undefined' ? TF_LABELS[tf] : null) || tf;
+        // Бейдж может быть в любом из этих id — обновляем все, что найдём.
+        ['currentTfBadge', 'tfBadge', 'timeframeBadge', 'current-timeframe', 'activeTimeframe']
+            .forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = label;
+            });
     }
 
     updateInstrumentInfo() {
