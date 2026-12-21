@@ -1,13 +1,65 @@
 // ========== ПЛАВАЮЩЕЕ ОКНО КАЛЬКУЛЯТОРА ==========
 (function() {
-    // Создаём плавающее окно
+    // 1. Добавляем стили для самого плавающего окна (чтобы оно выглядело корректно)
+    const style = document.createElement('style');
+    style.textContent = `
+        #floatingCalculator {
+            position: fixed;
+            top: 50px;
+            right: 50px;
+            width: 450px;
+            max-height: 80vh;
+            background: #1E1E1E;
+            border: 1px solid rgba(33, 150, 243, 0.3);
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+            z-index: 9999;
+            display: none;
+            font-family: 'JetBrains Mono', monospace;
+            color: #ffffff;
+            overflow: hidden;
+        }
+        .calculator-header {
+            background: #2A2A2A;
+            padding: 10px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: grab;
+            border-bottom: 1px solid #3D3D3D;
+            user-select: none;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        .calculator-header:active { cursor: grabbing; }
+        .calculator-header-buttons button {
+            background: transparent;
+            border: none;
+            color: #9CA3AF;
+            font-size: 16px;
+            cursor: pointer;
+            margin-left: 8px;
+            padding: 0 4px;
+            line-height: 1;
+        }
+        .calculator-header-buttons button:hover { color: #ffffff; }
+        .calculator-body {
+            max-height: calc(80vh - 45px);
+            overflow-y: auto;
+        }
+        .calculator-body::-webkit-scrollbar { width: 6px; }
+        .calculator-body::-webkit-scrollbar-track { background: #1E1E1E; }
+        .calculator-body::-webkit-scrollbar-thumb { background: #3D3D3D; border-radius: 3px; }
+    `;
+    document.head.appendChild(style);
+
+    // 2. Создаём плавающее окно
     const floatingWindow = document.createElement('div');
     floatingWindow.id = 'floatingCalculator';
-    floatingWindow.style.display = 'none';
     
     floatingWindow.innerHTML = `
         <div class="calculator-header" id="calculatorHeader">
-            <span>📊 Калькулятор рисков</span>
+            <span>📊 Калькулятор</span>
             <div class="calculator-header-buttons">
                 <button id="minimizeCalculatorBtn" title="Свернуть">─</button>
                 <button id="closeCalculatorBtn" title="Закрыть">✕</button>
@@ -15,27 +67,48 @@
         </div>
         <div class="calculator-body" id="calculatorBody">
             <div class="calculator-content">
-                <div style="text-align: center; padding: 20px;">Загрузка...</div>
+                <div style="text-align: center; padding: 20px; color: #9CA3AF;">Загрузка калькулятора...</div>
             </div>
         </div>
     `;
     document.body.appendChild(floatingWindow);
     
-    // Загружаем HTML калькулятора
-    // [VP-NET] таймаут, чтобы зависшая загрузка не держала соединение вечно
+    // 3. Загружаем HTML калькулятора с умным парсингом
     (function () {
         const ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
         return fetch('calculator.html', { signal: ctrl ? ctrl.signal : undefined })
             .finally(() => { if (timer) clearTimeout(timer); });
     })()
-        .then(response => response.text())
+        .then(response => {
+            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+            return response.text();
+        })
         .then(html => {
+            // Используем DOMParser для корректного извлечения стилей и контента
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(html, 'text/html');
+            
+            // Переносим стили из calculator.html в head основного документа
+            const styles = doc.querySelectorAll('style');
+            styles.forEach(styleEl => {
+                document.head.appendChild(styleEl.cloneNode(true));
+            });
+            
+            // Вставляем основной контейнер калькулятора
             const content = floatingWindow.querySelector('.calculator-content');
-            content.innerHTML = html;
+            const container = doc.querySelector('.calculator-container');
+            
+            if (container) {
+                content.innerHTML = '';
+                content.appendChild(container);
+            } else {
+                // Фоллбэк, если структура вдруг другая
+                content.innerHTML = html;
+            }
             
             // Выполняем скрипты из загруженного HTML
-            const scripts = content.querySelectorAll('script');
+            const scripts = doc.querySelectorAll('script');
             scripts.forEach(oldScript => {
                 const newScript = document.createElement('script');
                 if (oldScript.src) {
@@ -50,25 +123,23 @@
             setTimeout(() => {
                 if (typeof initCalculator === 'function') {
                     initCalculator();
+                    console.log('Калькулятор успешно инициализирован');
                 } else {
                     console.warn('Функция initCalculator не найдена. Проверьте calculator.html');
                 }
-            }, 10);
+            }, 50);
         })
         .catch(err => {
-            // [FIX] поясняем причину, если файл открыт локально (file://):
-            // браузер блокирует fetch() из-за CORS.
             const isFile = (location.protocol === 'file:');
             floatingWindow.querySelector('.calculator-content').innerHTML =
-                '<div style="color: red; padding: 20px;">Ошибка загрузки калькулятора' +
-                (isFile
-                    ? '<br><span style="color:#B0B0B0; font-size:12px; font-weight:normal;">Файл открыт локально (file://) — браузер блокирует загрузку. Откройте сайт по адресу http(s).</span>'
-                    : '') +
+                '<div style="color: #C62828; padding: 20px; text-align: center;">' +
+                'Ошибка загрузки калькулятора' +
+                (isFile ? '<br><br><span style="color:#9CA3AF; font-size:12px;">Файл открыт локально (file://).<br>Браузер блокирует загрузку из-за CORS.<br>Используйте локальный сервер (Live Server).</span>' : '') +
                 '</div>';
             console.error('Ошибка загрузки калькулятора:', err);
         });
     
-    // Переменные для перетаскивания
+    // 4. Логика перетаскивания
     let isDragging = false;
     let dragStartX, dragStartY;
     let windowStartLeft, windowStartTop;
@@ -115,7 +186,7 @@
         floatingWindow.style.cursor = '';
     });
     
-    // Кнопка свернуть
+    // 5. Кнопки управления окном
     const minimizeBtn = floatingWindow.querySelector('#minimizeCalculatorBtn');
     const calculatorBody = floatingWindow.querySelector('#calculatorBody');
     let isMinimized = false;
@@ -133,21 +204,16 @@
         }
     });
     
-    // Кнопка закрыть
     const closeBtn = floatingWindow.querySelector('#closeCalculatorBtn');
     closeBtn.addEventListener('click', () => {
         floatingWindow.style.display = 'none';
     });
     
-    // Кнопка для открытия/закрытия (toggle)
+    // 6. Кнопка открытия извне
     const calculatorBtn = document.getElementById('calculatorBtn');
     if (calculatorBtn) {
         calculatorBtn.addEventListener('click', () => {
-            if (floatingWindow.style.display === 'block') {
-                floatingWindow.style.display = 'none';
-            } else {
-                floatingWindow.style.display = 'block';
-            }
+            floatingWindow.style.display = floatingWindow.style.display === 'block' ? 'none' : 'block';
         });
     }
 })();
