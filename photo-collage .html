@@ -251,47 +251,176 @@
     <div id="threeLayout" class="collage-layout">
         <div class="upload-top" id="uploadTop3">
             <div class="upload-box">
-                <h3>Верхнее левое (1D)</h3>
+                <h3>Верхнее левое</h3>
                 <input type="file" id="imgTL" class="collage-file-input" accept="image/*">
-                <select id="selTL" class="tf-select"><option value="1D" selected>1D</option><option value="1W">1W</option><option value="4H">4H</option><option value="1H">1H</option><option value="15M">15M</option><option value="5M">5M</option><option value="1M">1M</option></select>
-                <div class="preview-container" id="prevCTL"><img id="prevTL" class="preview-img"><div id="txtTL" class="draggable-text">1D</div></div>
+                <select id="selTL" class="tf-select">
+                    <option value="1D" selected>1D</option>
+                    <option value="1H">1ч</option>
+                    <option value="15M">15м</option>
+                    <option value="5M">5м</option>
+                    <option value="1M">1м</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container" id="prevCTL">
+                    <img id="prevTL" class="preview-img">
+                    <div id="txtTL" class="draggable-text">1D</div>
+                </div>
             </div>
             <div class="upload-box">
-                <h3>Верхнее правое (1H)</h3>
+                <h3>Верхнее правое</h3>
                 <input type="file" id="imgTR" class="collage-file-input" accept="image/*">
-                <select id="selTR" class="tf-select"><option value="1H" selected>1H</option><option value="1W">1W</option><option value="1D">1D</option><option value="4H">4H</option><option value="15M">15M</option><option value="5M">5M</option><option value="1M">1M</option></select>
-                <div class="preview-container" id="prevCTR"><img id="prevTR" class="preview-img"><div id="txtTR" class="draggable-text">1H</div></div>
+                <select id="selTR" class="tf-select">
+                    <option value="1H" selected>1ч</option>
+                    <option value="1D">1D</option>
+                    <option value="15M">15м</option>
+                    <option value="5M">5м</option>
+                    <option value="1M">1м</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container" id="prevCTR">
+                    <img id="prevTR" class="preview-img">
+                    <div id="txtTR" class="draggable-text">1H</div>
+                </div>
             </div>
         </div>
         <div class="upload-bottom" id="uploadBottom3">
             <div class="upload-box">
-                <h3>Нижнее (5M)</h3>
+                <h3>Нижнее</h3>
                 <input type="file" id="imgBT" class="collage-file-input" accept="image/*">
-                <select id="selBT" class="tf-select"><option value="5M" selected>5M</option><option value="1W">1W</option><option value="1D">1D</option><option value="4H">4H</option><option value="1H">1H</option><option value="15M">15M</option><option value="1M">1M</option></select>
-                <div class="preview-container" id="prevCBT"><img id="prevBT" class="preview-img"><div id="txtBT" class="draggable-text">5M</div></div>
+                <select id="selBT" class="tf-select">
+                    <option value="5M" selected>5м</option>
+                    <option value="1D">1D</option>
+                    <option value="1H">1ч</option>
+                    <option value="15M">15м</option>
+                    <option value="1M">1м</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container" id="prevCBT">
+                    <img id="prevBT" class="preview-img">
+                    <div id="txtBT" class="draggable-text">5M</div>
+                </div>
             </div>
         </div>
     </div>
 
     <div id="fourLayout" class="collage-layout" style="display:none">
         <div class="four-images-layout" id="fourLayout4">
-            <div class="upload-box"><h3>1D</h3><input type="file" id="img4TL" class="collage-file-input" accept="image/*"><select id="sel4TL" class="tf-select"><option value="1D" selected>1D</option><option value="1W">1W</option><option value="4H">4H</option><option value="1H">1H</option><option value="15M">15M</option><option value="5M">5M</option><option value="1M">1M</option></select><div class="preview-container"><img id="prev4TL" class="preview-img"><div id="txt4TL" class="draggable-text">1D</div></div></div>
-            <div class="upload-box"><h3>1H</h3><input type="file" id="img4TR" class="collage-file-input" accept="image/*"><select id="sel4TR" class="tf-select"><option value="4H" selected>1H</option><option value="1W">1W</option><option value="1D">1D</option><option value="1H">1H</option><option value="15M">15M</option><option value="5M">5M</option><option value="1M">1M</option></select><div class="preview-container"><img id="prev4TR" class="preview-img"><div id="txt4TR" class="draggable-text">1H</div></div></div>
-            <div class="upload-box"><h3>5M</h3><input type="file" id="img4BL" class="collage-file-input" accept="image/*"><select id="sel4BL" class="tf-select"><option value="1H" selected>5M</option><option value="1W">1W</option><option value="1D">1D</option><option value="4H">4H</option><option value="15M">15M</option><option value="5M">5M</option><option value="1M">1M</option></select><div class="preview-container"><img id="prev4BL" class="preview-img"><div id="txt4BL" class="draggable-text">5M</div></div></div>
-            <div class="upload-box"><h3>1M</h3><input type="file" id="img4BR" class="collage-file-input" accept="image/*"><select id="sel4BR" class="tf-select"><option value="5M" selected>1M</option><option value="1W">1W</option><option value="1D">1D</option><option value="4H">4H</option><option value="1H">1H</option><option value="15M">15M</option><option value="1M">1M</option></select><div class="preview-container"><img id="prev4BR" class="preview-img"><div id="txt4BR" class="draggable-text">1M</div></div></div>
+            <div class="upload-box">
+                <h3>1ч</h3>
+                <input type="file" id="img4TL" class="collage-file-input" accept="image/*">
+                <select id="sel4TL" class="tf-select">
+                    <option value="1ч" selected>1ч</option>
+                    <option value="15м">15м</option>
+                    <option value="5м">5м</option>
+                    <option value="1м">1м</option>
+                    <option value="1D">1D</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container">
+                    <img id="prev4TL" class="preview-img">
+                    <div id="txt4TL" class="draggable-text">1ч</div>
+                </div>
+            </div>
+            <div class="upload-box">
+                <h3>15м</h3>
+                <input type="file" id="img4TR" class="collage-file-input" accept="image/*">
+                <select id="sel4TR" class="tf-select">
+                    <option value="15м" selected>15м</option>
+                    <option value="1ч">1ч</option>
+                    <option value="5м">5м</option>
+                    <option value="1м">1м</option>
+                    <option value="1D">1D</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container">
+                    <img id="prev4TR" class="preview-img">
+                    <div id="txt4TR" class="draggable-text">15м</div>
+                </div>
+            </div>
+            <div class="upload-box">
+                <h3>5м</h3>
+                <input type="file" id="img4BL" class="collage-file-input" accept="image/*">
+                <select id="sel4BL" class="tf-select">
+                    <option value="5м" selected>5м</option>
+                    <option value="1ч">1ч</option>
+                    <option value="15м">15м</option>
+                    <option value="1м">1м</option>
+                    <option value="1D">1D</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container">
+                    <img id="prev4BL" class="preview-img">
+                    <div id="txt4BL" class="draggable-text">5м</div>
+                </div>
+            </div>
+            <div class="upload-box">
+                <h3>1м</h3>
+                <input type="file" id="img4BR" class="collage-file-input" accept="image/*">
+                <select id="sel4BR" class="tf-select">
+                    <option value="1м" selected>1м</option>
+                    <option value="1ч">1ч</option>
+                    <option value="15м">15м</option>
+                    <option value="5м">5м</option>
+                    <option value="1D">1D</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container">
+                    <img id="prev4BR" class="preview-img">
+                    <div id="txt4BR" class="draggable-text">1м</div>
+                </div>
+            </div>
         </div>
     </div>
 
     <div id="twoLayout" class="collage-layout" style="display:none">
         <div class="two-images-layout" id="twoLayout2">
-            <div class="upload-box"><h3>Левое</h3><input type="file" id="img2L" class="collage-file-input" accept="image/*"><select id="sel2L" class="tf-select"><option value="1D" selected>1D</option><option value="1W">1W</option><option value="4H">4H</option><option value="1H">1H</option><option value="15M">15M</option><option value="5M">5M</option><option value="1M">1M</option></select><div class="preview-container"><img id="prev2L" class="preview-img"><div id="txt2L" class="draggable-text">1D</div></div></div>
-            <div class="upload-box"><h3>Правое</h3><input type="file" id="img2R" class="collage-file-input" accept="image/*"><select id="sel2R" class="tf-select"><option value="1H" selected>1H</option><option value="1W">1W</option><option value="1D">1D</option><option value="4H">4H</option><option value="15M">15M</option><option value="5M">5M</option><option value="1M">1M</option></select><div class="preview-container"><img id="prev2R" class="preview-img"><div id="txt2R" class="draggable-text">1H</div></div></div>
+            <div class="upload-box">
+                <h3>Левое</h3>
+                <input type="file" id="img2L" class="collage-file-input" accept="image/*">
+                <select id="sel2L" class="tf-select">
+                    <option value="1D" selected>1D</option>
+                    <option value="1H">1ч</option>
+                    <option value="15M">15м</option>
+                    <option value="5M">5м</option>
+                    <option value="1M">1м</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container">
+                    <img id="prev2L" class="preview-img">
+                    <div id="txt2L" class="draggable-text">1D</div>
+                </div>
+            </div>
+            <div class="upload-box">
+                <h3>Правое</h3>
+                <input type="file" id="img2R" class="collage-file-input" accept="image/*">
+                <select id="sel2R" class="tf-select">
+                    <option value="1H" selected>1ч</option>
+                    <option value="1D">1D</option>
+                    <option value="15M">15м</option>
+                    <option value="5M">5м</option>
+                    <option value="1M">1м</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container">
+                    <img id="prev2R" class="preview-img">
+                    <div id="txt2R" class="draggable-text">1H</div>
+                </div>
+            </div>
         </div>
     </div>
 
     <div class="collage-controls">
-        <button id="genBtn" class="collage-btn" disabled><i class="fas fa-magic"></i> Создать коллаж</button>
-        <button id="dlBtn" class="collage-btn" disabled><i class="fas fa-download"></i> Скачать PNG</button>
+        <button id="genBtn" class="collage-btn" disabled>✨ Создать коллаж</button>
+        <button id="dlBtn" class="collage-btn" disabled>💾 Скачать PNG</button>
     </div>
 
     <div class="collage-result">
@@ -299,7 +428,7 @@
             <div class="collage-column"><canvas id="collageCanvas"></canvas></div>
             <div class="text-column">
                 <textarea id="collageText" placeholder="Введите текст..."></textarea>
-                <button id="clearTextBtn" class="clear-text-btn"><i class="fas fa-trash-alt"></i> Очистить</button>
+                <button id="clearTextBtn" class="clear-text-btn">🗑️ Очистить</button>
             </div>
         </div>
     </div>
@@ -307,12 +436,24 @@
     <div class="combine-collage-section">
         <h3 style="color:#4cc9f0; margin-bottom:15px;">🔗 Объединить два коллажа</h3>
         <div class="combine-row">
-            <div class="upload-box" id="combineBox1"><h3>Первый</h3><input type="file" id="combine1" class="collage-file-input" accept="image/*"><div class="preview-container"><img id="prevC1" class="preview-img"></div></div>
-            <div class="upload-box" id="combineBox2"><h3>Второй</h3><input type="file" id="combine2" class="collage-file-input" accept="image/*"><div class="preview-container"><img id="prevC2" class="preview-img"></div></div>
+            <div class="upload-box" id="combineBox1">
+                <h3>Первый</h3>
+                <input type="file" id="combine1" class="collage-file-input" accept="image/*">
+                <div class="preview-container">
+                    <img id="prevC1" class="preview-img">
+                </div>
+            </div>
+            <div class="upload-box" id="combineBox2">
+                <h3>Второй</h3>
+                <input type="file" id="combine2" class="collage-file-input" accept="image/*">
+                <div class="preview-container">
+                    <img id="prevC2" class="preview-img">
+                </div>
+            </div>
         </div>
         <div class="collage-controls">
-            <button id="combineBtn" class="collage-btn" disabled><i class="fas fa-object-group"></i> Объединить</button>
-            <button id="dlCombinedBtn" class="collage-btn" disabled><i class="fas fa-download"></i> Скачать объединённый</button>
+            <button id="combineBtn" class="collage-btn" disabled>🔗 Объединить</button>
+            <button id="dlCombinedBtn" class="collage-btn" disabled>💾 Скачать объединённый</button>
         </div>
         <canvas id="combinedCollageCanvas"></canvas>
     </div>
@@ -358,15 +499,15 @@
             previewImg: document.getElementById(prevId),
             select: document.getElementById(selId),
             image: null,
-            relX: 0.1,  // ИЗМЕНЕНО: начальная позиция в углу (10% от левого края)
-            relY: 0.1,  // ИЗМЕНЕНО: начальная позиция в углу (10% от верхнего края)
+            relX: 0.1,  
+            relY: 0.1,  
             cW:0, cH:0, iW:0, iH:0,
             scale: 1,
             displayW: 0,
             displayH: 0,
             offsetX: 0,
             offsetY: 0,
-            hasImage: false  // НОВОЕ: флаг, было ли загружено фото
+            hasImage: false
         };
     }
 
@@ -376,10 +517,10 @@
         bt: slot('txtBT','prevBT','selBT','5M')
     };
     const d4 = {
-        tl: slot('txt4TL','prev4TL','sel4TL','1D'),
-        tr: slot('txt4TR','prev4TR','sel4TR','4H'),
-        bl: slot('txt4BL','prev4BL','sel4BL','1H'),
-        br: slot('txt4BR','prev4BR','sel4BR','5M')
+        tl: slot('txt4TL','prev4TL','sel4TL','1ч'),
+        tr: slot('txt4TR','prev4TR','sel4TR','15м'),
+        bl: slot('txt4BL','prev4BL','sel4BL','5м'),
+        br: slot('txt4BR','prev4BR','sel4BR','1м')
     };
     const d2 = {
         l: slot('txt2L','prev2L','sel2L','1D'),
@@ -475,10 +616,8 @@
                             adjustContainerHeight(container, data[key].previewImg);
                             updateSlotMetrics(data[key]);
                             
-                            // ИЗМЕНЕНО: при первой загрузке ставим в угол, при последующих - обновляем позицию
                             if (!data[key].hasImage) {
                                 data[key].hasImage = true;
-                                // Позиция уже установлена в slot() как relX: 0.1, relY: 0.1
                             }
                             updateTextPosition(data[key]);
                         }, 100);
@@ -531,23 +670,42 @@
         genBtn.disabled = !Object.values(data).every(s=>s.image);
     }
 
+    // Отрисовка изображения на canvas с сохранением пропорций (аналог object-fit: contain)
+    function drawImgContain(ctx, img, ox, oy, tw, th) {
+        const scaleByW = tw / img.naturalWidth;
+        const scaleByH = th / img.naturalHeight;
+        const scale = Math.min(scaleByW, scaleByH);
+        const dw = img.naturalWidth * scale;
+        const dh = img.naturalHeight * scale;
+        const dx = ox + (tw - dw) / 2;
+        const dy = oy + (th - dh) / 2;
+        ctx.drawImage(img, dx, dy, dw, dh);
+    }
+
+    // Точный расчет координат текста относительно видимой области изображения
     function drawTxt(ctx, s, text, ox, oy, tw, th) {
         if(!s.iW) return;
         
-        updateSlotMetrics(s);
+        const scaleByW = tw / s.iW;
+        const scaleByH = th / s.iH;
+        const cScale = Math.min(scaleByW, scaleByH);
+        const cDisplayW = s.iW * cScale;
+        const cDisplayH = s.iH * cScale;
+        const cOffsetX = (tw - cDisplayW) / 2;
+        const cOffsetY = (th - cDisplayH) / 2;
         
-        const imgX = s.relX * s.iW;
-        const imgY = s.relY * s.iH;
-        
-        const tx = ox + imgX * (tw / s.iW);
-        const ty = oy + imgY * (th / s.iH);
+        const tx = ox + cOffsetX + s.relX * cDisplayW;
+        const ty = oy + cOffsetY + s.relY * cDisplayH;
         
         ctx.font = 'bold 120px Montserrat';
+        ctx.textBaseline = 'top';
         ctx.fillStyle = 'white';
         ctx.shadowColor = 'rgba(0,0,0,0.8)';
         ctx.shadowBlur = 8;
-        ctx.fillText(text, tx, ty+110);
-        ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+        ctx.fillText(text, tx, ty);
+        ctx.shadowColor = 'transparent'; 
+        ctx.shadowBlur = 0;
+        ctx.textBaseline = 'alphabetic';
     }
 
     function updateSizes(data) {
@@ -563,22 +721,22 @@
 
         if(mode==='three'){
             const w2=CW/2;
-            ctx.drawImage(d3.tl.image,0,0,w2,TOPH);
-            drawTxt(ctx, d3.tl, d3.tl.textEl.textContent,0,0,w2,TOPH);
-            ctx.drawImage(d3.tr.image,w2,0,w2,TOPH);
-            drawTxt(ctx, d3.tr, d3.tr.textEl.textContent,w2,0,w2,TOPH);
-            ctx.drawImage(d3.bt.image,0,TOPH,CW,BOTH);
-            drawTxt(ctx, d3.bt, d3.bt.textEl.textContent,0,TOPH,CW,BOTH);
+            drawImgContain(ctx, d3.tl.image, 0, 0, w2, TOPH);
+            drawTxt(ctx, d3.tl, d3.tl.textEl.textContent, 0, 0, w2, TOPH);
+            drawImgContain(ctx, d3.tr.image, w2, 0, w2, TOPH);
+            drawTxt(ctx, d3.tr, d3.tr.textEl.textContent, w2, 0, w2, TOPH);
+            drawImgContain(ctx, d3.bt.image, 0, TOPH, CW, BOTH);
+            drawTxt(ctx, d3.bt, d3.bt.textEl.textContent, 0, TOPH, CW, BOTH);
         } else if(mode==='four'){
             const hw=CW/2, hh=CH/2;
-            ctx.drawImage(d4.tl.image,0,0,hw,hh); drawTxt(ctx,d4.tl,d4.tl.textEl.textContent,0,0,hw,hh);
-            ctx.drawImage(d4.tr.image,hw,0,hw,hh); drawTxt(ctx,d4.tr,d4.tr.textEl.textContent,hw,0,hw,hh);
-            ctx.drawImage(d4.bl.image,0,hh,hw,hh); drawTxt(ctx,d4.bl,d4.bl.textEl.textContent,0,hh,hw,hh);
-            ctx.drawImage(d4.br.image,hw,hh,hw,hh); drawTxt(ctx,d4.br,d4.br.textEl.textContent,hw,hh,hw,hh);
+            drawImgContain(ctx, d4.tl.image, 0, 0, hw, hh); drawTxt(ctx, d4.tl, d4.tl.textEl.textContent, 0, 0, hw, hh);
+            drawImgContain(ctx, d4.tr.image, hw, 0, hw, hh); drawTxt(ctx, d4.tr, d4.tr.textEl.textContent, hw, 0, hw, hh);
+            drawImgContain(ctx, d4.bl.image, 0, hh, hw, hh); drawTxt(ctx, d4.bl, d4.bl.textEl.textContent, 0, hh, hw, hh);
+            drawImgContain(ctx, d4.br.image, hw, hh, hw, hh); drawTxt(ctx, d4.br, d4.br.textEl.textContent, hw, hh, hw, hh);
         } else {
             const hh=CH/2;
-            ctx.drawImage(d2.l.image,0,0,CW,hh); drawTxt(ctx,d2.l,d2.l.textEl.textContent,0,0,CW,hh);
-            ctx.drawImage(d2.r.image,0,hh,CW,hh); drawTxt(ctx,d2.r,d2.r.textEl.textContent,0,hh,CW,hh);
+            drawImgContain(ctx, d2.l.image, 0, 0, CW, hh); drawTxt(ctx, d2.l, d2.l.textEl.textContent, 0, 0, CW, hh);
+            drawImgContain(ctx, d2.r.image, 0, hh, CW, hh); drawTxt(ctx, d2.r, d2.r.textEl.textContent, 0, hh, CW, hh);
         }
         canvas.style.display='block';
         dlBtn.disabled=false;
@@ -645,8 +803,10 @@
         combCanvas.width=CW; combCanvas.height=CH*2;
         const ctx=combCanvas.getContext('2d');
         ctx.fillStyle='#1a1a26'; ctx.fillRect(0,0,CW,CH*2);
-        ctx.drawImage(img1,0,0,CW,CH);
-        ctx.drawImage(img2,0,CH,CW,CH);
+        
+        drawImgContain(ctx, img1, 0, 0, CW, CH);
+        drawImgContain(ctx, img2, 0, CH, CW, CH);
+        
         combCanvas.style.display='block'; dlComb.disabled=false;
     };
     dlComb.onclick=()=>{
