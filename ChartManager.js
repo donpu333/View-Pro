@@ -45,6 +45,222 @@ const FETCH_CONTROLLER_SLOTS = {
 };
 // =================================================================================
 
+/**
+ * PriceScaleWheelScaler — расширение/сжатие ЦЕНОВОЙ шкалы колесом мыши,
+ * когда курсор находится над ценовой осью (там, где появляется стрелка ⇕).
+ *
+ *  • Колесо над ценовой осью  -> меняем вертикальный диапазон цен вокруг
+ *    цены под курсором. БЕЗ ограничений (никаких clamp 0.01..0.85).
+ *  • Колесо над телом графика -> НЕ трогаем (обычный зум времени / Ctrl+колесо
+ *    из ChartManager [FIX-VERTICAL-ZOOM] работают как раньше).
+ *  • Работает и после нативного растягивания оси левой кнопкой (autoScale:false):
+ *    текущий диапазон читается из координат, поэтому масштаб продолжается
+ *    с того места, где остановился драг.
+ *  • Двойной клик по ценовой оси / смена символа / смена ТФ -> сброс закреплённого
+ *    диапазона, график снова автоскейлится как обычно.
+ *
+ * Встроено в ChartManager.js: экземпляр создаётся в setupOptimizedSubscriptions()
+ * (this._priceScaleWheelScaler). Управление: cm._priceScaleWheelScaler.reset() /
+ * .setSpeed(0.003) / .destroy().
+ */
+class PriceScaleWheelScaler {
+    constructor(chartManager, options = {}) {
+        this.cm = chartManager;
+        // скорость: множитель диапазона = exp(deltaY * speed).
+        // 0.0015 — плавно; 0.004 — быстро; 0.008 — очень быстро.
+        this.speed = options.speed != null ? options.speed : 0.0015;
+        this._range = null;          // закреплённый {min,max}
+        this._savedMargins = null;   // отступы шкалы до ручного масштаба
+        this._pinSymbol = null;
+        this._pinInterval = null;
+        this._pollTimer = null;
+        this._zoomTimeout = null;
+        this._destroyed = false;
+
+        this._onWheel = this._onWheel.bind(this);
+        this._onDblClick = this._onDblClick.bind(this);
+
+        // capture + passive:false: успеваем перехватить колесо ДО внутренних
+        // обработчиков lightweight-charts (зум времени) и отменить скролл страницы.
+        this.cm.chartContainer.addEventListener('wheel', this._onWheel, { capture: true, passive: false });
+        this.cm.chartContainer.addEventListener('dblclick', this._onDblClick, true);
+
+        // провайдер ставим на ОБА типа серии (свечи/бары) — активный выберется сам
+        this._installProvider(() => null);
+    }
+
+    // ---------- доступ к API ----------
+    get chart() { return this.cm.chart; }
+    get container() { return this.cm.chartContainer; }
+    get series() {
+        return this.cm.currentChartType === 'bar' ? this.cm.barSeries : this.cm.candleSeries;
+    }
+    get priceScale() {
+        try { return this.chart.priceScale('right'); } catch (e) { return null; }
+    }
+
+    setSpeed(v) { if (typeof v === 'number' && isFinite(v) && v > 0) this.speed = v; }
+
+    // ---------- геометрия ----------
+    _axisWidth() {
+        try { return this.priceScale ? (this.priceScale.width() || 0) : 0; } catch (e) { return 0; }
+    }
+
+    _overPriceAxis(e) {
+        const r = this.container.getBoundingClientRect();
+        const w = this._axisWidth();
+        if (!w) return false;
+        return e.clientX >= r.right - w - 2 && e.clientX <= r.right + 2 &&
+               e.clientY >= r.top && e.clientY <= r.bottom;
+    }
+
+    _paneHeight() {
+        try {
+            const s = this.chart.paneSize();
+            if (s && s.height) return s.height;
+        } catch (e) {}
+        return this.container.clientHeight;
+    }
+
+    // текущий видимый диапазон цен (работает и при autoScale:false после драга)
+    _currentRange() {
+        const s = this.series;
+        if (!s) return null;
+        const h = this._paneHeight();
+        let top = null, bot = null;
+        try { top = s.coordinateToPrice(0); bot = s.coordinateToPrice(h); } catch (e) { return null; }
+        if (top == null || bot == null || !isFinite(top) || !isFinite(bot)) return null;
+        return { min: Math.min(top, bot), max: Math.max(top, bot) };
+    }
+
+    // ---------- закрепление диапазона ----------
+    _installProvider(fn) {
+        // LWC передаёт провайдеру функцию дефолтного автоскейла: возвращать null
+        // НЕЛЬЗЯ (серия перестанет участвовать в автоскейле и шкала схлопнется).
+        const wrap = (original) => {
+            const r = fn();
+            if (!r) return original();                 // штатный автоскейл
+            return { priceRange: { minValue: r.min, maxValue: r.max }, margins: { above: 0, below: 0 } };
+        };
+        [this.cm.candleSeries, this.cm.barSeries].forEach(s => {
+            if (s) { try { s.applyOptions({ autoscaleInfoProvider: wrap }); } catch (e) {} }
+        });
+    }
+
+    _pin(range) {
+        this._range = range;
+        this._pinSymbol = this.cm.currentSymbol;
+        this._pinInterval = this.cm.currentInterval;
+        this._installProvider(() => this._range);
+        // форсируем пересчёт автоскейла с новым провайдером
+        const ps = this.priceScale;
+        if (ps) {
+            try {
+                // LWC накидывает scaleMargins поверх диапазона провайдера —
+                // обнуляем их, иначе видимый масштаб «плывёт» относительно расчётного.
+                if (!this._savedMargins) this._savedMargins = ps.options().scaleMargins || { top: 0.1, bottom: 0.25 };
+                ps.applyOptions({ scaleMargins: { top: 0, bottom: 0 } });
+                ps.applyOptions({ autoScale: false });
+                ps.applyOptions({ autoScale: true });
+            } catch (e) {}
+        }
+        this._startPoll();
+    }
+
+    reset() {
+        this._range = null;
+        this._pinSymbol = this._pinInterval = null;
+        this._installProvider(() => null);
+        const ps = this.priceScale;
+        if (ps) {
+            try {
+                ps.applyOptions({
+                    autoScale: true,
+                    scaleMargins: this._savedMargins || { top: 0.1, bottom: 0.25 }
+                });
+            } catch (e) {}
+        }
+        this._savedMargins = null;
+        this._stopPoll();
+        if (typeof this.cm._applyVolumeScaleOptions === 'function') {
+            try { this.cm._applyVolumeScaleOptions(); } catch (e) {}
+        }
+    }
+
+    // пока диапазон закреплён — следим за сменой символа/ТФ и отпускаем его
+    _startPoll() {
+        if (this._pollTimer) return;
+        this._pollTimer = setInterval(() => {
+            if (this._destroyed) { this._stopPoll(); return; }
+            if (!this._range) { this._stopPoll(); return; }
+            if (this.cm.currentSymbol !== this._pinSymbol || this.cm.currentInterval !== this._pinInterval) {
+                this.reset();
+            }
+        }, 250);
+    }
+    _stopPoll() {
+        if (this._pollTimer) { clearInterval(this._pollTimer); this._pollTimer = null; }
+    }
+
+    // ---------- события ----------
+    _onDblClick(e) {
+        if (this._overPriceAxis(e)) this.reset();   // двойной клик по оси = сброс, как нативно
+    }
+
+    _onWheel(e) {
+        if (this._destroyed) return;
+        if (!this._overPriceAxis(e)) return;        // тело графика не трогаем
+
+        e.preventDefault();
+        e.stopPropagation();                        // зум времени LWC не сработает
+
+        const s = this.series;
+        if (!s) return;
+
+        // нормализуем deltaY (строки/страницы -> пиксели)
+        let dy = e.deltaY;
+        if (e.deltaMode === 1) dy *= 16;
+        else if (e.deltaMode === 2) dy *= 100;
+        if (!dy) return;
+
+        const cur = this._currentRange();
+        if (!cur) return;
+
+        const r = this.container.getBoundingClientRect();
+        let anchor = null;
+        try { anchor = s.coordinateToPrice(e.clientY - r.top); } catch (err) {}
+        if (anchor == null || !isFinite(anchor)) anchor = (cur.min + cur.max) / 2;
+
+        // БЕЗ ограничений: ни clamp margins, ни min/max зума.
+        // scroll вниз (dy>0) -> диапазон шире (сжатие по вертикали),
+        // scroll вверх (dy<0) -> диапазон уже (растягивание по вертикали).
+        const factor = Math.exp(dy * this.speed);
+        const min = anchor - (anchor - cur.min) * factor;
+        const max = anchor + (cur.max - anchor) * factor;
+        if (!isFinite(min) || !isFinite(max) || max - min <= 1e-12) return;  // только вырожденный случай
+
+        this._pin({ min, max });
+
+        // как в [FIX-VERTICAL-ZOOM]: помечаем вертикальный зум и синхронизируем объёмы
+        this.cm._isVerticalZooming = true;
+        clearTimeout(this._zoomTimeout);
+        this._zoomTimeout = setTimeout(() => {
+            this.cm._isVerticalZooming = false;
+            if (typeof this.cm._applyVolumeScaleOptions === 'function') {
+                try { this.cm._applyVolumeScaleOptions(); } catch (err) {}
+            }
+        }, 150);
+    }
+
+    destroy() {
+        this._destroyed = true;
+        this.reset();
+        this.container.removeEventListener('wheel', this._onWheel, true);
+        this.container.removeEventListener('dblclick', this._onDblClick, true);
+        clearTimeout(this._zoomTimeout);
+    }
+}
+
 class ChartManager {
 
     constructor(container) {
@@ -1827,6 +2043,10 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
     
     // ВАЖНО: { passive: false } необходим для работы e.preventDefault()
     this.chartContainer.addEventListener('wheel', this._wheelHandler, { passive: false });
+
+    // [NEW] колесо над ценовой осью (курсор ⇕): вертикальный масштаб БЕЗ ограничений.
+    // Тело графика не затрагивается: зум времени и Ctrl+колесо работают как раньше.
+    this._priceScaleWheelScaler = new PriceScaleWheelScaler(this, { speed: 0.0006 });
 }
  setupEventListeners() {
     let resizeTimeout;
