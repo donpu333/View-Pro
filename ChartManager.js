@@ -2068,7 +2068,7 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
 
     // [NEW] колесо над ценовой осью (курсор ⇕): вертикальный масштаб БЕЗ ограничений.
     // Тело графика не затрагивается: зум времени и Ctrl+колесо работают как раньше.
-    this._priceScaleWheelScaler = new PriceScaleWheelScaler(this, { speed: 0.0006 });
+    this._priceScaleWheelScaler = new PriceScaleWheelScaler(this, { speed: 0.0005 });
 }
  setupEventListeners() {
     let resizeTimeout;
