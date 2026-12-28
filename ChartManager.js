@@ -2738,8 +2738,7 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
      * проверять результат: раньше они считали данные применёнными безусловно,
      * и при отказе интервал/бейдж/WS уезжали на новый ТФ поверх старого графика.
      */
-    setDataQuick(data, interval, symbol, exchange = 'binance', marketType = 'futures', forceNewSymbol = false, onReady = null) {
-        // [VP-STUCK] единая точка выхода для ранних return'ов (до fireReady ниже)
+       setDataQuick(data, interval, symbol, exchange = 'binance', marketType = 'futures', forceNewSymbol = false, onReady = null) {
         const earlyReady = () => { try { this._disableAutoScroll(); } catch (e) {} if (typeof onReady === 'function') { try { onReady(); } catch (e) {} } };
         try {
             if (!this._isChartValid()) { earlyReady(); return false; }
@@ -2750,9 +2749,6 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
 
             this.chart.applyOptions({ handleScroll: false, handleScale: false });
 
-            // [FIX-DQ] Сначала выравниваем и валидируем батч, и ТОЛЬКО потом
-            // стираем прежнее состояние. Раньше chartData обнулялся ДО валидации:
-            // при отказе массив пустел, а серия продолжала показывать старые свечи.
             for (const c of data) {
                 if (c && typeof c.time === 'number' && Number.isInteger(c.time) && c.time > 0) {
                     const aligned = this._alignTimeForInterval(c.time, interval);
@@ -2812,24 +2808,23 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
                 console.error('❌ setDataQuick: после валидации не осталось свечей');
                 this.chart.applyOptions({ handleScroll: true, handleScale: true });
                 earlyReady();
-                return false;   // [FIX-DQ]
+                return false;
             }
 
+            // [FIX-SCALE-CENTER-DEFINITIVE] Жёсткий сброс масштаба СРАЗУ после укладки данных.
+            // Трюк "false -> true" заставляет Lightweight Charts гарантированно пересчитать
+            // границы по новым данным, игнорируя любые закэшированные диапазоны от колеса мыши.
             try {
-                const ps0 = this.chart.priceScale('right');
-                if (ps0) ps0.applyOptions({ autoScale: true, minimumWidth: 0 });
+                const ps = this.chart.priceScale('right');
+                if (ps) {
+                    ps.applyOptions({ autoScale: false });
+                    ps.applyOptions({ 
+                        autoScale: true, 
+                        scaleMargins: { top: 0.1, bottom: 0.25 } 
+                    });
+                }
             } catch (e) {}
 
-            // [FIX-MA-JUMP] ПЕРЕД укладкой новых свечей обнуляем серии всех
-            // индикаторов (главный график + панели) и их очереди результатов.
-            // Иначе скользящие средние продолжали держать точки со временами
-            // СТАРОГО ТФ: шкала времени lightweight-charts — объединение времён
-            // всех серий, и чужие точки растягивали/сдвигали новые свечи
-            // («свечи скачут» при включённых средних и переключении ТФ), пока
-            // асинхронный пересчёт не перезаписывал их. Теперь свечи всегда
-            // рисуются строго по своим данным, а индикаторы дорисовываются
-            // следом и ни на масштаб, ни на шкалу времени не влияют
-            // (см. также autoscaleInfoProvider в BaseIndicator.createSeries).
             try { this.indicatorManager?.resetForNewData?.(); } catch (e) {}
 
             this._setVisibleSeriesData(lwBars, true);
@@ -2855,14 +2850,6 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
                 if (this.indicatorManager && this._isChartValid()) {
                     this.indicatorManager.restorePendingIndicators();
                     this.indicatorManager.updateAllIndicators();
-                    // [FIX-MA-DUPES] loadIndicators() здесь вызывался при КАЖДОМ
-                    // переключении ТФ/символа и пересоздавал экземпляры из
-                    // localStorage: для SMA/EMA (meta.multiple=true) без проверки
-                    // дублей их число удваивалось на каждое переключение и
-                    // сохранялось обратно в хранилище. Индикаторы уже активны —
-                    // им нужен только пересчёт (updateAllIndicators выше).
-                    // Перечитываем хранилище лишь если не активно совсем ничего
-                    // (холодный старт, когда конструкторский вызов не сработал).
                     if (this.indicatorManager.activeIndicators.length === 0 &&
                         !this.indicatorManager._pendingIndicators) {
                         this.indicatorManager.loadIndicators();
@@ -2870,13 +2857,6 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
                 }
             }, 0);
 
-            // [VP-STUCK] onReady ОБЯЗАН сработать ровно один раз и при любых
-            // обстоятельствах: именно на нём висит await внутри switchSymbol /
-            // switchInterval / loadInitialData. Раньше он вызывался только из
-            // цепочки двойного requestAnimationFrame — при скрытой/свёрнутой
-            // вкладке (rAF не тикает) или при исключении в одном из колбэков
-            // переключение зависало навсегда: чёрный оверлей, «пустой» график и
-            // полностью заблокированная панель тикеров.
             let readyCalled = false;
             const fireReady = () => {
                 if (readyCalled) return;
@@ -2922,14 +2902,8 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
             this.scheduleUpdatePosition();
             this._updatePageTitle();
 
-            // [FIX] Убран _relockPriceScaleWidth() — именно он менял ширину правой
-            // шкалы ПОСЛЕ того, как layout уже устоялся, и сбивал зум у монет,
-            // точность которых не была в кэше. Точность всё равно закэшируется —
-            // она применится при следующем открытии монеты или при switchSymbol.
             if (typeof getPrecisionFromExchange === 'function') {
                 getPrecisionFromExchange(symbol, exchange, marketType).then(precision => {
-                    // [VP-PRECISION] null при неудаче — НЕ записываем (раньше
-                    // Number(null) давал 0 и портил формат цены навсегда).
                     if (this.currentSymbol === symbol && this._isChartValid()) {
                         if (this._applyResolvedPrecision(symbol, exchange, marketType, precision)) {
                             this.applyPriceFormat(Math.floor(Number(precision)));
@@ -2948,19 +2922,16 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
             this.isLoadingMore = false;
             this._pendingHistoryLoad = false;
             this._lastHistoryLoadTime = 0;
-            // [HIST-FIX] сбрасываем состояние пагинации под новые данные
             this._historyPrefetchRunning = false;
             if (this._historyThrottleRetry) { clearTimeout(this._historyThrottleRetry); this._historyThrottleRetry = null; }
             this._lastHistoryCheckAt = 0;
-            // [HIST-FIX] и сразу копаем историю ВГЛУБЬ в фоне: к моменту, когда
-            // пользователь долистает до края, страницы уже будут в памяти.
             this._scheduleDeepPrefetch();
-            return true;   // [FIX-DQ] данные легли на серию
+            return true;
         } catch (error) {
             console.error('❌ Ошибка в setDataQuick:', error);
             if (this.chart) this.chart.applyOptions({ handleScroll: true, handleScale: true });
             earlyReady();
-            return false;  // [FIX-DQ]
+            return false;
         }
     }
     // =============== SCALE ===============
