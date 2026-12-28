@@ -3185,11 +3185,11 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
      *
      * @returns {Promise<boolean>} true — данные применены; false — не удалось.
      */
-    async switchSymbol(symbol, exchange, marketType) {
+        async switchSymbol(symbol, exchange, marketType) {
         // [FIX-BAD-TICKER v2] НЕ-ASCII символы проверяются по РЕАЛЬНОМУ списку
         // символов биржи, а не отклоняются regex'ом по алфавиту. Старый regex
         // ^[A-Za-z0-9]{6,}$ блокировал ЛИСТИНГОВАННЫЕ фьючерсы Binance с CJK-символами
-        // (龙虾USDT, 币安人生USDT, 我踏马来了USDT, 牛来USDT, 哈基миUSDT — проверено
+        // (龙虾USDT, 币安人生USDT, 我踏马来了USDT, 牛来USDT, 哈基米USDT — проверено
         // по живому exchangeInfo 2026-10-09). НОВЫЕ листинги подхватываются:
         // промах при кэше старше 15 минут = повод обновить список с биржи.
         // Мусор из старых сохранений по-прежнему отклоняется тостом.
@@ -3332,6 +3332,15 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
             // лёгким запросом в settle-фазе finally, график открывается с полностью
             // отрисованной последней свечой.
 
+            // ========================================================================
+            // [FIX-SCALE-RESET] Сбрасываем закреплённый колесом диапазон ДО того, как
+            // новые свечи попадут на серию. Иначе autoscaleInfoProvider продолжит 
+            // возвращать старый _range, и новые свечи отрисуются в чужом ценовом 
+            // окне («уезжают» вниз или вверх после скролла шкалы на предыдущем тикере).
+            // ========================================================================
+            if (this._priceScaleWheelScaler && typeof this._priceScaleWheelScaler.reset === 'function') {
+                this._priceScaleWheelScaler.reset();
+            }
 
             // [VP-STUCK] ждём финализацию отрисовки, но НЕ вечно: onReady внутри
             // setDataQuick теперь гарантирован (try/finally + запасной setTimeout
