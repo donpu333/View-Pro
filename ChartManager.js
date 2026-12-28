@@ -44,254 +44,7 @@ const FETCH_CONTROLLER_SLOTS = {
     'prefetch':   '_prefetchFetchController'
 };
 // =================================================================================
-/**
- * PriceScaleWheelScaler — расширение/сжатие ЦЕНОВОЙ шкалы колесом мыши,
- * когда курсор находится над ценовой осью (там, где появляется стрелка ⇕).
- *
- *  • Колесо над ценовой осью  -> меняем вертикальный диапазон цен вокруг
- *    цены под курсором. БЕЗ ограничений (никаких clamp 0.01..0.85).
- *  • Колесо над телом графика -> НЕ трогаем (обычный зум времени / Ctrl+колесо
- *    из ChartManager [FIX-VERTICAL-ZOOM] работают как раньше).
- *  • Работает и после нативного растягивания оси левой кнопкой (autoScale:false):
- *    текущий диапазон читается из координат, поэтому масштаб продолжается
- *    с того места, где остановился драг.
- *  • Двойной клик по ценовой оси / смена символа / смена ТФ -> сброс закреплённого
- *    диапазона, график снова автоскейлится как обычно.
- *
- * Встроено в ChartManager.js: экземпляр создаётся в setupOptimizedSubscriptions()
- * (this._priceScaleWheelScaler). Управление: cm._priceScaleWheelScaler.reset() /
- * .setSpeed(0.003) / .destroy().
- */
-/**
- * PriceScaleWheelScaler — расширение/сжатие ЦЕНОВОЙ шкалы колесом мыши,
- * когда курсор находится над ценовой осью (там, где появляется стрелка ⇕).
- */
-class PriceScaleWheelScaler {
-    constructor(chartManager, options = {}) {
-        this.cm = chartManager;
-        this.speed = options.speed != null ? options.speed : 0.0015;
-        this._range = null;
-        this._savedMargins = null;
-        this._pinSymbol = null;
-        this._pinInterval = null;
-        this._pollTimer = null;
-        this._zoomTimeout = null;
-        this._unpinTimer = null;
-        this._rescaleTimer = null;
-        this._destroyed = false;
 
-        this._onWheel = this._onWheel.bind(this);
-        this._onDblClick = this._onDblClick.bind(this);
-
-        this.cm.chartContainer.addEventListener('wheel', this._onWheel, { capture: true, passive: false });
-        this.cm.chartContainer.addEventListener('dblclick', this._onDblClick, true);
-
-        this._installProvider(() => null);
-    }
-
-    get chart() { return this.cm.chart; }
-    get container() { return this.cm.chartContainer; }
-    get series() {
-        return this.cm.currentChartType === 'bar' ? this.cm.barSeries : this.cm.candleSeries;
-    }
-    get priceScale() {
-        try { return this.chart.priceScale('right'); } catch (e) { return null; }
-    }
-
-    setSpeed(v) { if (typeof v === 'number' && isFinite(v) && v > 0) this.speed = v; }
-
-    // ---------- геометрия ----------
-    _axisWidth() {
-        try { return this.priceScale ? (this.priceScale.width() || 0) : 0; } catch (e) { return 0; }
-    }
-
-    _overPriceAxis(e) {
-        const r = this.container.getBoundingClientRect();
-        const w = this._axisWidth();
-        if (!w) return false;
-        return e.clientX >= r.right - w - 2 && e.clientX <= r.right + 2 &&
-               e.clientY >= r.top && e.clientY <= r.bottom;
-    }
-
-    _paneHeight() {
-        try {
-            const s = this.chart.paneSize();
-            if (s && s.height) return s.height;
-        } catch (e) {}
-        return this.container.clientHeight;
-    }
-
-    _currentRange() {
-        const s = this.series;
-        if (!s) return null;
-        const h = this._paneHeight();
-        let top = null, bot = null;
-        try { top = s.coordinateToPrice(0); bot = s.coordinateToPrice(h); } catch (e) { return null; }
-        if (top == null || bot == null || !isFinite(top) || !isFinite(bot)) return null;
-        return { min: Math.min(top, bot), max: Math.max(top, bot) };
-    }
-
-    // ---------- провайдер ----------
-    _installProvider(fn) {
-        const wrap = (original) => {
-            const r = fn();
-            if (!r) return original();
-            return { priceRange: { minValue: r.min, maxValue: r.max }, margins: { above: 0, below: 0 } };
-        };
-        [this.cm.candleSeries, this.cm.barSeries].forEach(s => {
-            if (s) { try { s.applyOptions({ autoscaleInfoProvider: wrap }); } catch (e) {} }
-        });
-    }
-
-    _pin(range) {
-        this._range = range;
-        this._pinSymbol = this.cm.currentSymbol;
-        this._pinInterval = this.cm.currentInterval;
-        this._installProvider(() => this._range);
-
-        const ps = this.priceScale;
-        if (ps) {
-            try {
-                if (!this._savedMargins) {
-                    this._savedMargins = ps.options().scaleMargins || { top: 0.1, bottom: 0.25 };
-                }
-                ps.applyOptions({ scaleMargins: { top: 0, bottom: 0 } });
-                ps.applyOptions({ autoScale: true });
-            } catch (e) {}
-        }
-
-        // Снимаем autoScale, чтобы разблокировать вертикальный пан.
-        // Диапазон остаётся закреплённым через провайдер.
-        clearTimeout(this._unpinTimer);
-        this._unpinTimer = setTimeout(() => {
-            if (this._destroyed) return;
-            const ps2 = this.priceScale;
-            if (!ps2) return;
-            try { ps2.applyOptions({ autoScale: false }); } catch (e) {}
-        }, 0);
-
-        this._startPoll();
-    }
-
-    /**
-     * Публичный хук для ChartManager: вызывайте СРАЗУ при смене тикера/ТФ,
-     * ДО того как новые данные попадут в серию. Тогда LWC отрисует их уже
-     * с корректным (авто) диапазоном.
-     */
-    onSymbolChange() {
-        if (this._range) this.reset();
-    }
-
-    reset() {
-        this._range = null;
-        this._pinSymbol = this._pinInterval = null;
-        this._installProvider(() => null);
-
-        clearTimeout(this._unpinTimer);
-        this._unpinTimer = null;
-
-        const ps = this.priceScale;
-        if (ps) {
-            try {
-                ps.applyOptions({
-                    autoScale: true,
-                    scaleMargins: this._savedMargins || { top: 0.1, bottom: 0.25 }
-                });
-            } catch (e) {}
-        }
-        this._savedMargins = null;
-        this._stopPoll();
-
-        // ФОРС-пересчёт автоскейла: LWC не всегда пересчитывает шкалу
-        // по одному applyOptions({autoScale:true}), если данные в серию
-        // уже были записаны раньше. Толкаем шкалу вручную на следующем кадре.
-        clearTimeout(this._rescaleTimer);
-        this._rescaleTimer = setTimeout(() => {
-            if (this._destroyed) return;
-            const ps2 = this.priceScale;
-            if (!ps2) return;
-            try {
-                ps2.applyOptions({ autoScale: false });
-                ps2.applyOptions({ autoScale: true });
-            } catch (e) {}
-        }, 0);
-
-        if (typeof this.cm._applyVolumeScaleOptions === 'function') {
-            try { this.cm._applyVolumeScaleOptions(); } catch (e) {}
-        }
-    }
-
-    // Интервал уменьшен с 250 до 50 мс — сужаем окно, когда новые свечи
-    // успевают отрисоваться в старом (закреплённом) диапазоне.
-    _startPoll() {
-        if (this._pollTimer) return;
-        this._pollTimer = setInterval(() => {
-            if (this._destroyed) { this._stopPoll(); return; }
-            if (!this._range) { this._stopPoll(); return; }
-            if (this.cm.currentSymbol !== this._pinSymbol || this.cm.currentInterval !== this._pinInterval) {
-                this.reset();
-            }
-        }, 50);
-    }
-    _stopPoll() {
-        if (this._pollTimer) { clearInterval(this._pollTimer); this._pollTimer = null; }
-    }
-
-    // ---------- события ----------
-    _onDblClick(e) {
-        if (this._overPriceAxis(e)) this.reset();
-    }
-
-    _onWheel(e) {
-        if (this._destroyed) return;
-        if (!this._overPriceAxis(e)) return;
-
-        e.preventDefault();
-        e.stopPropagation();
-
-        const s = this.series;
-        if (!s) return;
-
-        let dy = e.deltaY;
-        if (e.deltaMode === 1) dy *= 16;
-        else if (e.deltaMode === 2) dy *= 100;
-        if (!dy) return;
-
-        const cur = this._currentRange();
-        if (!cur) return;
-
-        const r = this.container.getBoundingClientRect();
-        let anchor = null;
-        try { anchor = s.coordinateToPrice(e.clientY - r.top); } catch (err) {}
-        if (anchor == null || !isFinite(anchor)) anchor = (cur.min + cur.max) / 2;
-
-        const factor = Math.exp(dy * this.speed);
-        const min = anchor - (anchor - cur.min) * factor;
-        const max = anchor + (cur.max - anchor) * factor;
-        if (!isFinite(min) || !isFinite(max) || max - min <= 1e-12) return;
-
-        this._pin({ min, max });
-
-        this.cm._isVerticalZooming = true;
-        clearTimeout(this._zoomTimeout);
-        this._zoomTimeout = setTimeout(() => {
-            this.cm._isVerticalZooming = false;
-            if (typeof this.cm._applyVolumeScaleOptions === 'function') {
-                try { this.cm._applyVolumeScaleOptions(); } catch (err) {}
-            }
-        }, 150);
-    }
-
-    destroy() {
-        this._destroyed = true;
-        this.reset();
-        this.container.removeEventListener('wheel', this._onWheel, true);
-        this.container.removeEventListener('dblclick', this._onDblClick, true);
-        clearTimeout(this._zoomTimeout);
-        clearTimeout(this._unpinTimer);
-        clearTimeout(this._rescaleTimer);
-    }
-}
 class ChartManager {
 
     constructor(container) {
@@ -2074,10 +1827,6 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
     
     // ВАЖНО: { passive: false } необходим для работы e.preventDefault()
     this.chartContainer.addEventListener('wheel', this._wheelHandler, { passive: false });
-
-    // [NEW] колесо над ценовой осью (курсор ⇕): вертикальный масштаб БЕЗ ограничений.
-    // Тело графика не затрагивается: зум времени и Ctrl+колесо работают как раньше.
-    this._priceScaleWheelScaler = new PriceScaleWheelScaler(this, { speed: 0.0005 });
 }
  setupEventListeners() {
     let resizeTimeout;
@@ -2738,7 +2487,8 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
      * проверять результат: раньше они считали данные применёнными безусловно,
      * и при отказе интервал/бейдж/WS уезжали на новый ТФ поверх старого графика.
      */
-       setDataQuick(data, interval, symbol, exchange = 'binance', marketType = 'futures', forceNewSymbol = false, onReady = null) {
+    setDataQuick(data, interval, symbol, exchange = 'binance', marketType = 'futures', forceNewSymbol = false, onReady = null) {
+        // [VP-STUCK] единая точка выхода для ранних return'ов (до fireReady ниже)
         const earlyReady = () => { try { this._disableAutoScroll(); } catch (e) {} if (typeof onReady === 'function') { try { onReady(); } catch (e) {} } };
         try {
             if (!this._isChartValid()) { earlyReady(); return false; }
@@ -2749,6 +2499,9 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
 
             this.chart.applyOptions({ handleScroll: false, handleScale: false });
 
+            // [FIX-DQ] Сначала выравниваем и валидируем батч, и ТОЛЬКО потом
+            // стираем прежнее состояние. Раньше chartData обнулялся ДО валидации:
+            // при отказе массив пустел, а серия продолжала показывать старые свечи.
             for (const c of data) {
                 if (c && typeof c.time === 'number' && Number.isInteger(c.time) && c.time > 0) {
                     const aligned = this._alignTimeForInterval(c.time, interval);
@@ -2808,23 +2561,24 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
                 console.error('❌ setDataQuick: после валидации не осталось свечей');
                 this.chart.applyOptions({ handleScroll: true, handleScale: true });
                 earlyReady();
-                return false;
+                return false;   // [FIX-DQ]
             }
 
-            // [FIX-SCALE-CENTER-DEFINITIVE] Жёсткий сброс масштаба СРАЗУ после укладки данных.
-            // Трюк "false -> true" заставляет Lightweight Charts гарантированно пересчитать
-            // границы по новым данным, игнорируя любые закэшированные диапазоны от колеса мыши.
             try {
-                const ps = this.chart.priceScale('right');
-                if (ps) {
-                    ps.applyOptions({ autoScale: false });
-                    ps.applyOptions({ 
-                        autoScale: true, 
-                        scaleMargins: { top: 0.1, bottom: 0.25 } 
-                    });
-                }
+                const ps0 = this.chart.priceScale('right');
+                if (ps0) ps0.applyOptions({ autoScale: true, minimumWidth: 0 });
             } catch (e) {}
 
+            // [FIX-MA-JUMP] ПЕРЕД укладкой новых свечей обнуляем серии всех
+            // индикаторов (главный график + панели) и их очереди результатов.
+            // Иначе скользящие средние продолжали держать точки со временами
+            // СТАРОГО ТФ: шкала времени lightweight-charts — объединение времён
+            // всех серий, и чужие точки растягивали/сдвигали новые свечи
+            // («свечи скачут» при включённых средних и переключении ТФ), пока
+            // асинхронный пересчёт не перезаписывал их. Теперь свечи всегда
+            // рисуются строго по своим данным, а индикаторы дорисовываются
+            // следом и ни на масштаб, ни на шкалу времени не влияют
+            // (см. также autoscaleInfoProvider в BaseIndicator.createSeries).
             try { this.indicatorManager?.resetForNewData?.(); } catch (e) {}
 
             this._setVisibleSeriesData(lwBars, true);
@@ -2850,6 +2604,14 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
                 if (this.indicatorManager && this._isChartValid()) {
                     this.indicatorManager.restorePendingIndicators();
                     this.indicatorManager.updateAllIndicators();
+                    // [FIX-MA-DUPES] loadIndicators() здесь вызывался при КАЖДОМ
+                    // переключении ТФ/символа и пересоздавал экземпляры из
+                    // localStorage: для SMA/EMA (meta.multiple=true) без проверки
+                    // дублей их число удваивалось на каждое переключение и
+                    // сохранялось обратно в хранилище. Индикаторы уже активны —
+                    // им нужен только пересчёт (updateAllIndicators выше).
+                    // Перечитываем хранилище лишь если не активно совсем ничего
+                    // (холодный старт, когда конструкторский вызов не сработал).
                     if (this.indicatorManager.activeIndicators.length === 0 &&
                         !this.indicatorManager._pendingIndicators) {
                         this.indicatorManager.loadIndicators();
@@ -2857,6 +2619,13 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
                 }
             }, 0);
 
+            // [VP-STUCK] onReady ОБЯЗАН сработать ровно один раз и при любых
+            // обстоятельствах: именно на нём висит await внутри switchSymbol /
+            // switchInterval / loadInitialData. Раньше он вызывался только из
+            // цепочки двойного requestAnimationFrame — при скрытой/свёрнутой
+            // вкладке (rAF не тикает) или при исключении в одном из колбэков
+            // переключение зависало навсегда: чёрный оверлей, «пустой» график и
+            // полностью заблокированная панель тикеров.
             let readyCalled = false;
             const fireReady = () => {
                 if (readyCalled) return;
@@ -2902,8 +2671,14 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
             this.scheduleUpdatePosition();
             this._updatePageTitle();
 
+            // [FIX] Убран _relockPriceScaleWidth() — именно он менял ширину правой
+            // шкалы ПОСЛЕ того, как layout уже устоялся, и сбивал зум у монет,
+            // точность которых не была в кэше. Точность всё равно закэшируется —
+            // она применится при следующем открытии монеты или при switchSymbol.
             if (typeof getPrecisionFromExchange === 'function') {
                 getPrecisionFromExchange(symbol, exchange, marketType).then(precision => {
+                    // [VP-PRECISION] null при неудаче — НЕ записываем (раньше
+                    // Number(null) давал 0 и портил формат цены навсегда).
                     if (this.currentSymbol === symbol && this._isChartValid()) {
                         if (this._applyResolvedPrecision(symbol, exchange, marketType, precision)) {
                             this.applyPriceFormat(Math.floor(Number(precision)));
@@ -2922,16 +2697,19 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
             this.isLoadingMore = false;
             this._pendingHistoryLoad = false;
             this._lastHistoryLoadTime = 0;
+            // [HIST-FIX] сбрасываем состояние пагинации под новые данные
             this._historyPrefetchRunning = false;
             if (this._historyThrottleRetry) { clearTimeout(this._historyThrottleRetry); this._historyThrottleRetry = null; }
             this._lastHistoryCheckAt = 0;
+            // [HIST-FIX] и сразу копаем историю ВГЛУБЬ в фоне: к моменту, когда
+            // пользователь долистает до края, страницы уже будут в памяти.
             this._scheduleDeepPrefetch();
-            return true;
+            return true;   // [FIX-DQ] данные легли на серию
         } catch (error) {
             console.error('❌ Ошибка в setDataQuick:', error);
             if (this.chart) this.chart.applyOptions({ handleScroll: true, handleScale: true });
             earlyReady();
-            return false;
+            return false;  // [FIX-DQ]
         }
     }
     // =============== SCALE ===============
@@ -3156,11 +2934,11 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
      *
      * @returns {Promise<boolean>} true — данные применены; false — не удалось.
      */
-        async switchSymbol(symbol, exchange, marketType) {
+    async switchSymbol(symbol, exchange, marketType) {
         // [FIX-BAD-TICKER v2] НЕ-ASCII символы проверяются по РЕАЛЬНОМУ списку
         // символов биржи, а не отклоняются regex'ом по алфавиту. Старый regex
         // ^[A-Za-z0-9]{6,}$ блокировал ЛИСТИНГОВАННЫЕ фьючерсы Binance с CJK-символами
-        // (龙虾USDT, 币安人生USDT, 我踏马来了USDT, 牛来USDT, 哈基米USDT — проверено
+        // (龙虾USDT, 币安人生USDT, 我踏马来了USDT, 牛来USDT, 哈基миUSDT — проверено
         // по живому exchangeInfo 2026-10-09). НОВЫЕ листинги подхватываются:
         // промах при кэше старше 15 минут = повод обновить список с биржи.
         // Мусор из старых сохранений по-прежнему отклоняется тостом.
@@ -3303,15 +3081,6 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
             // лёгким запросом в settle-фазе finally, график открывается с полностью
             // отрисованной последней свечой.
 
-            // ========================================================================
-            // [FIX-SCALE-RESET] Сбрасываем закреплённый колесом диапазон ДО того, как
-            // новые свечи попадут на серию. Иначе autoscaleInfoProvider продолжит 
-            // возвращать старый _range, и новые свечи отрисуются в чужом ценовом 
-            // окне («уезжают» вниз или вверх после скролла шкалы на предыдущем тикере).
-            // ========================================================================
-            if (this._priceScaleWheelScaler && typeof this._priceScaleWheelScaler.reset === 'function') {
-                this._priceScaleWheelScaler.reset();
-            }
 
             // [VP-STUCK] ждём финализацию отрисовки, но НЕ вечно: onReady внутри
             // setDataQuick теперь гарантирован (try/finally + запасной setTimeout
