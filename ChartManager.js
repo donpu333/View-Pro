@@ -62,34 +62,33 @@ const FETCH_CONTROLLER_SLOTS = {
  * (this._priceScaleWheelScaler). Управление: cm._priceScaleWheelScaler.reset() /
  * .setSpeed(0.003) / .destroy().
  */
+/**
+ * PriceScaleWheelScaler — расширение/сжатие ЦЕНОВОЙ шкалы колесом мыши,
+ * когда курсор находится над ценовой осью (там, где появляется стрелка ⇕).
+ */
 class PriceScaleWheelScaler {
     constructor(chartManager, options = {}) {
         this.cm = chartManager;
-        // скорость: множитель диапазона = exp(deltaY * speed).
-        // 0.0015 — плавно; 0.004 — быстро; 0.008 — очень быстро.
         this.speed = options.speed != null ? options.speed : 0.0015;
-        this._range = null;          // закреплённый {min,max}
-        this._savedMargins = null;   // отступы шкалы до ручного масштаба
+        this._range = null;
+        this._savedMargins = null;
         this._pinSymbol = null;
         this._pinInterval = null;
         this._pollTimer = null;
         this._zoomTimeout = null;
-        this._unpinTimer = null;     // отложенный autoScale:false после _pin
+        this._unpinTimer = null;
+        this._rescaleTimer = null;
         this._destroyed = false;
 
         this._onWheel = this._onWheel.bind(this);
         this._onDblClick = this._onDblClick.bind(this);
 
-        // capture + passive:false: успеваем перехватить колесо ДО внутренних
-        // обработчиков lightweight-charts (зум времени) и отменить скролл страницы.
         this.cm.chartContainer.addEventListener('wheel', this._onWheel, { capture: true, passive: false });
         this.cm.chartContainer.addEventListener('dblclick', this._onDblClick, true);
 
-        // провайдер ставим на ОБА типа серии (свечи/бары) — активный выберется сам
         this._installProvider(() => null);
     }
 
-    // ---------- доступ к API ----------
     get chart() { return this.cm.chart; }
     get container() { return this.cm.chartContainer; }
     get series() {
@@ -122,7 +121,6 @@ class PriceScaleWheelScaler {
         return this.container.clientHeight;
     }
 
-    // текущий видимый диапазон цен (работает и при autoScale:false после драга)
     _currentRange() {
         const s = this.series;
         if (!s) return null;
@@ -133,13 +131,11 @@ class PriceScaleWheelScaler {
         return { min: Math.min(top, bot), max: Math.max(top, bot) };
     }
 
-    // ---------- закрепление диапазона ----------
+    // ---------- провайдер ----------
     _installProvider(fn) {
-        // LWC передаёт провайдеру функцию дефолтного автоскейла: возвращать null
-        // НЕЛЬЗЯ (серия перестанет участвовать в автоскейле и шкала схлопнется).
         const wrap = (original) => {
             const r = fn();
-            if (!r) return original();                 // штатный автоскейл
+            if (!r) return original();
             return { priceRange: { minValue: r.min, maxValue: r.max }, margins: { above: 0, below: 0 } };
         };
         [this.cm.candleSeries, this.cm.barSeries].forEach(s => {
@@ -156,23 +152,16 @@ class PriceScaleWheelScaler {
         const ps = this.priceScale;
         if (ps) {
             try {
-                // LWC накидывает scaleMargins поверх диапазона провайдера —
-                // обнуляем их, иначе видимый масштаб «плывёт» относительно расчётного.
                 if (!this._savedMargins) {
                     this._savedMargins = ps.options().scaleMargins || { top: 0.1, bottom: 0.25 };
                 }
                 ps.applyOptions({ scaleMargins: { top: 0, bottom: 0 } });
-
-                // 1) ВРЕМЕННО включаем autoScale:true — это заставит LWC
-                //    вызвать autoscaleInfoProvider и применить наш _range.
                 ps.applyOptions({ autoScale: true });
             } catch (e) {}
         }
 
-        // 2) На следующем тике возвращаем autoScale:false. Диапазон, только что
-        //    применённый через провайдер, СОХРАНЯЕТСЯ, но вертикальный пан
-        //    снова разблокирован (при autoScale:true LWC не даёт тащить график
-        //    вверх/вниз мышью — шкала «прилипает» к автоскейлу).
+        // Снимаем autoScale, чтобы разблокировать вертикальный пан.
+        // Диапазон остаётся закреплённым через провайдер.
         clearTimeout(this._unpinTimer);
         this._unpinTimer = setTimeout(() => {
             if (this._destroyed) return;
@@ -182,6 +171,15 @@ class PriceScaleWheelScaler {
         }, 0);
 
         this._startPoll();
+    }
+
+    /**
+     * Публичный хук для ChartManager: вызывайте СРАЗУ при смене тикера/ТФ,
+     * ДО того как новые данные попадут в серию. Тогда LWC отрисует их уже
+     * с корректным (авто) диапазоном.
+     */
+    onSymbolChange() {
+        if (this._range) this.reset();
     }
 
     reset() {
@@ -203,12 +201,28 @@ class PriceScaleWheelScaler {
         }
         this._savedMargins = null;
         this._stopPoll();
+
+        // ФОРС-пересчёт автоскейла: LWC не всегда пересчитывает шкалу
+        // по одному applyOptions({autoScale:true}), если данные в серию
+        // уже были записаны раньше. Толкаем шкалу вручную на следующем кадре.
+        clearTimeout(this._rescaleTimer);
+        this._rescaleTimer = setTimeout(() => {
+            if (this._destroyed) return;
+            const ps2 = this.priceScale;
+            if (!ps2) return;
+            try {
+                ps2.applyOptions({ autoScale: false });
+                ps2.applyOptions({ autoScale: true });
+            } catch (e) {}
+        }, 0);
+
         if (typeof this.cm._applyVolumeScaleOptions === 'function') {
             try { this.cm._applyVolumeScaleOptions(); } catch (e) {}
         }
     }
 
-    // пока диапазон закреплён — следим за сменой символа/ТФ и отпускаем его
+    // Интервал уменьшен с 250 до 50 мс — сужаем окно, когда новые свечи
+    // успевают отрисоваться в старом (закреплённом) диапазоне.
     _startPoll() {
         if (this._pollTimer) return;
         this._pollTimer = setInterval(() => {
@@ -217,7 +231,7 @@ class PriceScaleWheelScaler {
             if (this.cm.currentSymbol !== this._pinSymbol || this.cm.currentInterval !== this._pinInterval) {
                 this.reset();
             }
-        }, 250);
+        }, 50);
     }
     _stopPoll() {
         if (this._pollTimer) { clearInterval(this._pollTimer); this._pollTimer = null; }
@@ -225,20 +239,19 @@ class PriceScaleWheelScaler {
 
     // ---------- события ----------
     _onDblClick(e) {
-        if (this._overPriceAxis(e)) this.reset();   // двойной клик по оси = сброс, как нативно
+        if (this._overPriceAxis(e)) this.reset();
     }
 
     _onWheel(e) {
         if (this._destroyed) return;
-        if (!this._overPriceAxis(e)) return;        // тело графика не трогаем
+        if (!this._overPriceAxis(e)) return;
 
         e.preventDefault();
-        e.stopPropagation();                        // зум времени LWC не сработает
+        e.stopPropagation();
 
         const s = this.series;
         if (!s) return;
 
-        // нормализуем deltaY (строки/страницы -> пиксели)
         let dy = e.deltaY;
         if (e.deltaMode === 1) dy *= 16;
         else if (e.deltaMode === 2) dy *= 100;
@@ -252,17 +265,13 @@ class PriceScaleWheelScaler {
         try { anchor = s.coordinateToPrice(e.clientY - r.top); } catch (err) {}
         if (anchor == null || !isFinite(anchor)) anchor = (cur.min + cur.max) / 2;
 
-        // БЕЗ ограничений: ни clamp margins, ни min/max зума.
-        // scroll вниз (dy>0) -> диапазон шире (сжатие по вертикали),
-        // scroll вверх (dy<0) -> диапазон уже (растягивание по вертикали).
         const factor = Math.exp(dy * this.speed);
         const min = anchor - (anchor - cur.min) * factor;
         const max = anchor + (cur.max - anchor) * factor;
-        if (!isFinite(min) || !isFinite(max) || max - min <= 1e-12) return;  // только вырожденный случай
+        if (!isFinite(min) || !isFinite(max) || max - min <= 1e-12) return;
 
         this._pin({ min, max });
 
-        // как в [FIX-VERTICAL-ZOOM]: помечаем вертикальный зум и синхронизируем объёмы
         this.cm._isVerticalZooming = true;
         clearTimeout(this._zoomTimeout);
         this._zoomTimeout = setTimeout(() => {
@@ -280,9 +289,9 @@ class PriceScaleWheelScaler {
         this.container.removeEventListener('dblclick', this._onDblClick, true);
         clearTimeout(this._zoomTimeout);
         clearTimeout(this._unpinTimer);
+        clearTimeout(this._rescaleTimer);
     }
 }
-
 class ChartManager {
 
     constructor(container) {
