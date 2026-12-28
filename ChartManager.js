@@ -44,7 +44,254 @@ const FETCH_CONTROLLER_SLOTS = {
     'prefetch':   '_prefetchFetchController'
 };
 // =================================================================================
+/**
+ * PriceScaleWheelScaler — расширение/сжатие ЦЕНОВОЙ шкалы колесом мыши,
+ * когда курсор находится над ценовой осью (там, где появляется стрелка ⇕).
+ *
+ *  • Колесо над ценовой осью  -> меняем вертикальный диапазон цен вокруг
+ *    цены под курсором. БЕЗ ограничений (никаких clamp 0.01..0.85).
+ *  • Колесо над телом графика -> НЕ трогаем (обычный зум времени / Ctrl+колесо
+ *    из ChartManager [FIX-VERTICAL-ZOOM] работают как раньше).
+ *  • Работает и после нативного растягивания оси левой кнопкой (autoScale:false):
+ *    текущий диапазон читается из координат, поэтому масштаб продолжается
+ *    с того места, где остановился драг.
+ *  • Двойной клик по ценовой оси / смена символа / смена ТФ -> сброс закреплённого
+ *    диапазона, график снова автоскейлится как обычно.
+ *
+ * Встроено в ChartManager.js: экземпляр создаётся в setupOptimizedSubscriptions()
+ * (this._priceScaleWheelScaler). Управление: cm._priceScaleWheelScaler.reset() /
+ * .setSpeed(0.003) / .destroy().
+ */
+/**
+ * PriceScaleWheelScaler — расширение/сжатие ЦЕНОВОЙ шкалы колесом мыши,
+ * когда курсор находится над ценовой осью (там, где появляется стрелка ⇕).
+ */
+class PriceScaleWheelScaler {
+    constructor(chartManager, options = {}) {
+        this.cm = chartManager;
+        this.speed = options.speed != null ? options.speed : 0.0015;
+        this._range = null;
+        this._savedMargins = null;
+        this._pinSymbol = null;
+        this._pinInterval = null;
+        this._pollTimer = null;
+        this._zoomTimeout = null;
+        this._unpinTimer = null;
+        this._rescaleTimer = null;
+        this._destroyed = false;
 
+        this._onWheel = this._onWheel.bind(this);
+        this._onDblClick = this._onDblClick.bind(this);
+
+        this.cm.chartContainer.addEventListener('wheel', this._onWheel, { capture: true, passive: false });
+        this.cm.chartContainer.addEventListener('dblclick', this._onDblClick, true);
+
+        this._installProvider(() => null);
+    }
+
+    get chart() { return this.cm.chart; }
+    get container() { return this.cm.chartContainer; }
+    get series() {
+        return this.cm.currentChartType === 'bar' ? this.cm.barSeries : this.cm.candleSeries;
+    }
+    get priceScale() {
+        try { return this.chart.priceScale('right'); } catch (e) { return null; }
+    }
+
+    setSpeed(v) { if (typeof v === 'number' && isFinite(v) && v > 0) this.speed = v; }
+
+    // ---------- геометрия ----------
+    _axisWidth() {
+        try { return this.priceScale ? (this.priceScale.width() || 0) : 0; } catch (e) { return 0; }
+    }
+
+    _overPriceAxis(e) {
+        const r = this.container.getBoundingClientRect();
+        const w = this._axisWidth();
+        if (!w) return false;
+        return e.clientX >= r.right - w - 2 && e.clientX <= r.right + 2 &&
+               e.clientY >= r.top && e.clientY <= r.bottom;
+    }
+
+    _paneHeight() {
+        try {
+            const s = this.chart.paneSize();
+            if (s && s.height) return s.height;
+        } catch (e) {}
+        return this.container.clientHeight;
+    }
+
+    _currentRange() {
+        const s = this.series;
+        if (!s) return null;
+        const h = this._paneHeight();
+        let top = null, bot = null;
+        try { top = s.coordinateToPrice(0); bot = s.coordinateToPrice(h); } catch (e) { return null; }
+        if (top == null || bot == null || !isFinite(top) || !isFinite(bot)) return null;
+        return { min: Math.min(top, bot), max: Math.max(top, bot) };
+    }
+
+    // ---------- провайдер ----------
+    _installProvider(fn) {
+        const wrap = (original) => {
+            const r = fn();
+            if (!r) return original();
+            return { priceRange: { minValue: r.min, maxValue: r.max }, margins: { above: 0, below: 0 } };
+        };
+        [this.cm.candleSeries, this.cm.barSeries].forEach(s => {
+            if (s) { try { s.applyOptions({ autoscaleInfoProvider: wrap }); } catch (e) {} }
+        });
+    }
+
+    _pin(range) {
+        this._range = range;
+        this._pinSymbol = this.cm.currentSymbol;
+        this._pinInterval = this.cm.currentInterval;
+        this._installProvider(() => this._range);
+
+        const ps = this.priceScale;
+        if (ps) {
+            try {
+                if (!this._savedMargins) {
+                    this._savedMargins = ps.options().scaleMargins || { top: 0.1, bottom: 0.25 };
+                }
+                ps.applyOptions({ scaleMargins: { top: 0, bottom: 0 } });
+                ps.applyOptions({ autoScale: true });
+            } catch (e) {}
+        }
+
+        // Снимаем autoScale, чтобы разблокировать вертикальный пан.
+        // Диапазон остаётся закреплённым через провайдер.
+        clearTimeout(this._unpinTimer);
+        this._unpinTimer = setTimeout(() => {
+            if (this._destroyed) return;
+            const ps2 = this.priceScale;
+            if (!ps2) return;
+            try { ps2.applyOptions({ autoScale: false }); } catch (e) {}
+        }, 0);
+
+        this._startPoll();
+    }
+
+    /**
+     * Публичный хук для ChartManager: вызывайте СРАЗУ при смене тикера/ТФ,
+     * ДО того как новые данные попадут в серию. Тогда LWC отрисует их уже
+     * с корректным (авто) диапазоном.
+     */
+    onSymbolChange() {
+        if (this._range) this.reset();
+    }
+
+    reset() {
+        this._range = null;
+        this._pinSymbol = this._pinInterval = null;
+        this._installProvider(() => null);
+
+        clearTimeout(this._unpinTimer);
+        this._unpinTimer = null;
+
+        const ps = this.priceScale;
+        if (ps) {
+            try {
+                ps.applyOptions({
+                    autoScale: true,
+                    scaleMargins: this._savedMargins || { top: 0.1, bottom: 0.25 }
+                });
+            } catch (e) {}
+        }
+        this._savedMargins = null;
+        this._stopPoll();
+
+        // ФОРС-пересчёт автоскейла: LWC не всегда пересчитывает шкалу
+        // по одному applyOptions({autoScale:true}), если данные в серию
+        // уже были записаны раньше. Толкаем шкалу вручную на следующем кадре.
+        clearTimeout(this._rescaleTimer);
+        this._rescaleTimer = setTimeout(() => {
+            if (this._destroyed) return;
+            const ps2 = this.priceScale;
+            if (!ps2) return;
+            try {
+                ps2.applyOptions({ autoScale: false });
+                ps2.applyOptions({ autoScale: true });
+            } catch (e) {}
+        }, 0);
+
+        if (typeof this.cm._applyVolumeScaleOptions === 'function') {
+            try { this.cm._applyVolumeScaleOptions(); } catch (e) {}
+        }
+    }
+
+    // Интервал уменьшен с 250 до 50 мс — сужаем окно, когда новые свечи
+    // успевают отрисоваться в старом (закреплённом) диапазоне.
+    _startPoll() {
+        if (this._pollTimer) return;
+        this._pollTimer = setInterval(() => {
+            if (this._destroyed) { this._stopPoll(); return; }
+            if (!this._range) { this._stopPoll(); return; }
+            if (this.cm.currentSymbol !== this._pinSymbol || this.cm.currentInterval !== this._pinInterval) {
+                this.reset();
+            }
+        }, 50);
+    }
+    _stopPoll() {
+        if (this._pollTimer) { clearInterval(this._pollTimer); this._pollTimer = null; }
+    }
+
+    // ---------- события ----------
+    _onDblClick(e) {
+        if (this._overPriceAxis(e)) this.reset();
+    }
+
+    _onWheel(e) {
+        if (this._destroyed) return;
+        if (!this._overPriceAxis(e)) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        const s = this.series;
+        if (!s) return;
+
+        let dy = e.deltaY;
+        if (e.deltaMode === 1) dy *= 16;
+        else if (e.deltaMode === 2) dy *= 100;
+        if (!dy) return;
+
+        const cur = this._currentRange();
+        if (!cur) return;
+
+        const r = this.container.getBoundingClientRect();
+        let anchor = null;
+        try { anchor = s.coordinateToPrice(e.clientY - r.top); } catch (err) {}
+        if (anchor == null || !isFinite(anchor)) anchor = (cur.min + cur.max) / 2;
+
+        const factor = Math.exp(dy * this.speed);
+        const min = anchor - (anchor - cur.min) * factor;
+        const max = anchor + (cur.max - anchor) * factor;
+        if (!isFinite(min) || !isFinite(max) || max - min <= 1e-12) return;
+
+        this._pin({ min, max });
+
+        this.cm._isVerticalZooming = true;
+        clearTimeout(this._zoomTimeout);
+        this._zoomTimeout = setTimeout(() => {
+            this.cm._isVerticalZooming = false;
+            if (typeof this.cm._applyVolumeScaleOptions === 'function') {
+                try { this.cm._applyVolumeScaleOptions(); } catch (err) {}
+            }
+        }, 150);
+    }
+
+    destroy() {
+        this._destroyed = true;
+        this.reset();
+        this.container.removeEventListener('wheel', this._onWheel, true);
+        this.container.removeEventListener('dblclick', this._onDblClick, true);
+        clearTimeout(this._zoomTimeout);
+        clearTimeout(this._unpinTimer);
+        clearTimeout(this._rescaleTimer);
+    }
+}
 class ChartManager {
 
     constructor(container) {
@@ -1827,6 +2074,10 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
     
     // ВАЖНО: { passive: false } необходим для работы e.preventDefault()
     this.chartContainer.addEventListener('wheel', this._wheelHandler, { passive: false });
+
+    // [NEW] колесо над ценовой осью (курсор ⇕): вертикальный масштаб БЕЗ ограничений.
+    // Тело графика не затрагивается: зум времени и Ctrl+колесо работают как раньше.
+    this._priceScaleWheelScaler = new PriceScaleWheelScaler(this, { speed: 0.0005 });
 }
  setupEventListeners() {
     let resizeTimeout;
@@ -2487,7 +2738,7 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
      * проверять результат: раньше они считали данные применёнными безусловно,
      * и при отказе интервал/бейдж/WS уезжали на новый ТФ поверх старого графика.
      */
-    setDataQuick(data, interval, symbol, exchange = 'binance', marketType = 'futures', forceNewSymbol = false, onReady = null) {
+       setDataQuick(data, interval, symbol, exchange = 'binance', marketType = 'futures', forceNewSymbol = false, onReady = null) {
         // [VP-STUCK] единая точка выхода для ранних return'ов (до fireReady ниже)
         const earlyReady = () => { try { this._disableAutoScroll(); } catch (e) {} if (typeof onReady === 'function') { try { onReady(); } catch (e) {} } };
         try {
@@ -2934,11 +3185,11 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
      *
      * @returns {Promise<boolean>} true — данные применены; false — не удалось.
      */
-    async switchSymbol(symbol, exchange, marketType) {
+        async switchSymbol(symbol, exchange, marketType) {
         // [FIX-BAD-TICKER v2] НЕ-ASCII символы проверяются по РЕАЛЬНОМУ списку
         // символов биржи, а не отклоняются regex'ом по алфавиту. Старый regex
         // ^[A-Za-z0-9]{6,}$ блокировал ЛИСТИНГОВАННЫЕ фьючерсы Binance с CJK-символами
-        // (龙虾USDT, 币安人生USDT, 我踏马来了USDT, 牛来USDT, 哈基миUSDT — проверено
+        // (龙虾USDT, 币安人生USDT, 我踏马来了USDT, 牛来USDT, 哈基米USDT — проверено
         // по живому exchangeInfo 2026-10-09). НОВЫЕ листинги подхватываются:
         // промах при кэше старше 15 минут = повод обновить список с биржи.
         // Мусор из старых сохранений по-прежнему отклоняется тостом.
@@ -3081,6 +3332,15 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
             // лёгким запросом в settle-фазе finally, график открывается с полностью
             // отрисованной последней свечой.
 
+            // ========================================================================
+            // [FIX-SCALE-RESET] Сбрасываем закреплённый колесом диапазон ДО того, как
+            // новые свечи попадут на серию. Иначе autoscaleInfoProvider продолжит 
+            // возвращать старый _range, и новые свечи отрисуются в чужом ценовом 
+            // окне («уезжают» вниз или вверх после скролла шкалы на предыдущем тикере).
+            // ========================================================================
+            if (this._priceScaleWheelScaler && typeof this._priceScaleWheelScaler.reset === 'function') {
+                this._priceScaleWheelScaler.reset();
+            }
 
             // [VP-STUCK] ждём финализацию отрисовки, но НЕ вечно: onReady внутри
             // setDataQuick теперь гарантирован (try/finally + запасной setTimeout
@@ -3292,7 +3552,7 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
         }
     }
 
-       async switchInterval(newInterval) {
+           async switchInterval(newInterval) {
         // [FIX-D2] Отложенное переключение возвращает маркер {queued:true}, чтобы
         // вызывающий (TimeframeManager) не принял мгновенный возврат за «интервал
         // не сменился» и не откатил бейдж поверх применённого позже переключения.
@@ -3314,18 +3574,16 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
         this._switchOwnerToken = ownerToken;
         this._armSwitchWatchdog('переключение таймфрейма ' + newInterval, ownerToken);
         const stillOwner = () => this._switchOwnerToken === ownerToken && this._activeGeneration === generationId;
+
         this._stopPeriodicSync();
         this._stopCandleChecker();
-
         // [VP-KLINES] гасим все in-flight запросы (данные уже чужие), включая 'switch'
         this._abortAllFetchControllers();
         this._historyPrefetchRunning = false;
-
         this._lastKlineEventTime = 0;
         this._catchingUpMissed = false;
         this._lastCatchUpAttempt = 0;
         this._lastInferredPrecision = null;
-
         if (window.wsManager?.clearKlineQueue) window.wsManager.clearKlineQueue();
 
         // [FIX-JUMP2] Флаги для «плавного» снятия затемнения (см. finally ниже).
@@ -3334,6 +3592,7 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
         let isStale = false;          // [FIX-STALE-JUMP] данные из устаревшего кэша (часовой давности)
         let cacheTailNeedsSync = false; // [FIX-LAST-CANDLE] хвост кэша надо добрать под затемнением
         const previousInterval = this.currentInterval;   // [FIX-DQ] куда откатываться, если данные не легли
+
         // [FIX-SCOPE] ОБЯЗАТЕЛЬНО вне try: переменная читается в finally, а let
         // внутри try имеет блочную область -> в finally это ReferenceError, который
         // обрывал finally ДО _hideSymbolSwitchOverlay()/_dispatchPendingSwitch():
@@ -3342,32 +3601,29 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
 
         try {
             this._suspendAllUpdates();
+
             // [FIX-D1] Интервал, localStorage и WS-подписка фиксируются ТОЛЬКО после
             // успешного получения данных. Раньше состояние уходило на новый ТФ до
             // загрузки, и при ошибке сети бейдж/WS/хранилище говорили «4h», а на
             // графике оставались часовые свечи; после восстановления сети WS-клины
             // нового шага дописывались в массив старого — серия превращалась в кашу.
-            // [VP-TF/VP-LOAD] прежнее «до 2 повторов через 1.2 с» заменено общим
-            // загрузчиком: кэш -> сеть с повторами и запасными хостами -> устаревший
-            // кэш. Логика та же, но попыток больше и причина отказа видна.
             const loaded = await this._loadCandlesResilient(
                 this.currentSymbol, this.currentExchange, this.currentMarketType,
                 newInterval, this._initialBatch || 1000, { requestType: 'switch' }
             );
             this._switchProgress();
             if (this._activeGeneration !== generationId || this._destroyed) return;
+
             let candles = loaded.candles;
             isFromCache = !!loaded.fromCache;
             isStale = !!loaded.stale;   // [FIX-STALE-JUMP]
+
             if (!candles || candles.length === 0) {
                 if (loaded.reason === 'aborted') return;
                 throw new Error(`${newInterval}: ${loaded.reason || 'нет данных'}`);
             }
+
             if (loaded.alt) {
-                // [FIX-ALT-TF] Данные нашлись на соседнем рынке/бирже (символ пропал
-                // с текущего). Раньше switchInterval игнорировал alt: на график ложились
-                // свечи ДРУГОГО рынка, а шапка/WS/localStorage оставались на прежнем —
-                // живой цены не было, пока пользователь вручную не переключал символ.
                 this.currentSymbol = loaded.alt.symbol;
                 this.currentExchange = loaded.alt.exchange;
                 this.currentMarketType = loaded.alt.marketType;
@@ -3392,13 +3648,22 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
                 window.wsManager.updateSymbolAndTimeframe(this.currentSymbol, newInterval, this.currentExchange, this.currentMarketType);
             }
 
+            // ========================================================================
+            // [FIX-SCALE-RESET] Сбрасываем закреплённый колесом диапазон ДО того, как
+            // новые свечи попадут на серию. Иначе autoscaleInfoProvider продолжит 
+            // возвращать старый _range, и новые свечи отрисуются в чужом ценовом 
+            // окне («уезжают» вниз или вверх после скролла шкалы).
+            // ========================================================================
+            if (this._priceScaleWheelScaler && typeof this._priceScaleWheelScaler.reset === 'function') {
+                this._priceScaleWheelScaler.reset();
+            }
+
             // [VP-STUCK] с жёстким лимитом: без него зависший onReady держал
             // _isSwitchingInterval=true и чёрный оверлей до перезагрузки страницы.
             // [FIX-DQ] appliedOk — СИНХРОННЫЙ результат setDataQuick: легли ли данные
             // на серию. Раньше intervalApplied ставился безусловно, и при раннем
-            // выходе setDataQuick (например, валидация снесла батч из-за отстающих
-            // часов устройства) состояние уезжало на новый ТФ, а на canvas оставались
-            // свечи старого — WS/синхронизация затем подмешивали новые ТФ в старые.
+            // выходе setDataQuick состояние уезжало на новый ТФ, а на canvas оставались
+            // свечи старого.
             let appliedOk = false;
             await this._withTimeout(new Promise((resolve) => {
                 appliedOk = this.setDataQuick(candles, this.currentInterval, this.currentSymbol, this.currentExchange, this.currentMarketType, true, resolve) !== false;
@@ -3408,22 +3673,15 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
             });
             this._switchProgress();
             if (this._activeGeneration !== generationId) return;
+
             if (!appliedOk) {
                 throw new Error(`${newInterval}: свечи не легли на график (setDataQuick отклонил данные)`);
             }
             intervalApplied = true;
+
             if (!isFromCache) this.saveCandlesToCache(this.currentSymbol, this.currentExchange, this.currentMarketType, this.currentInterval, candles).catch(() => {});
+
             if (isFromCache) {
-                // [FIX-LAST-CANDLE] Кэш ВСЕГДА заканчивается либо закрытой свечой
-                // (формирующаяся обрезается при сохранении), либо плоским
-                // плейсхолдером из _ensureCurrentCandle. Если показать график, не
-                // досинхронизировав хвост, последняя свеча «дорабатывается»/морфит
-                // УЖЕ НА ВИДУ — ровно та поломка, на которую жаловались.
-                // Поэтому: ничего не показываем в фон fire-and-forget, а лишь
-                // помечаем, что хвост надо добрать. Сам добор — ПОД ЗАТЕМНЕНИЕМ,
-                // в settle-фазе finally (там _isSwitchingInterval уже снят, и
-                // _catchUpMissedCandles/_syncRecentCandles реально работают).
-                // Оверлей гаснет только когда последняя свеча ОТРИСОВАНА.
                 try {
                     const cd = this.chartData;
                     const last = (cd && cd.length) ? cd[cd.length - 1] : null;
@@ -3434,137 +3692,103 @@ this._ctxMenuKeydownHandler = (e) => { if (e.key === 'Escape') this._hideContext
                         cacheTailNeedsSync = true;
                     }
                 } catch (e) { cacheTailNeedsSync = true; }
-                bgRefreshDone = true;   // старая гонка с refreshCandlesInBackground больше не нужна
+                bgRefreshDone = true;
                 if (this._activeGeneration !== generationId) return;
             }
-            // [FIX] Загрузка рисунков для нового таймфрейма — та же логика, что в switchSymbol.
-            // При смене ТФ координатор перечитает данные с новым ключом (символ тот же, но объекты
-            // могут отфильтроваться по timeframeVisibility внутри каждого менеджера).
+
+            // [FIX] Загрузка рисунков для нового таймфрейма
             if (window.drawingLoaderCoordinator) {
                 window.drawingLoaderCoordinator.loadAllForSymbol(this.getCurrentSymbolKey()).catch(() => {});
             }
-        } catch (error) { console.error('❌ Ошибка переключения таймфрейма:', error); }
-        finally {
+
+        } catch (error) { 
+            console.error('❌ Ошибка переключения таймфрейма:', error); 
+        } finally {
             if (this._destroyed) { this._clearSwitchWatchdog(); return; }
             this._clearSwitchWatchdog();
-            // [VP-STUCK] см. switchSymbol: состояние трогает только владелец
             const owner = stillOwner();
-            // [FIX-FINALLY] см. switchSymbol: finally обязан доходить до конца,
-            // иначе залипший оверлей + мёртвая очередь переключений.
+
             try {
-            if (owner) {
-                // [FIX-DQ] данные нового ТФ НЕ легли — откатываем всё, что успели
-                // перевести на новый интервал: сам интервал, localStorage и WS-подписку.
-                // Иначе бейдж/сокеты говорили «4h», а на графике оставались часовые
-                // свечи, и каждый WS-клиент 4h отбраковывался бы по meta.interval...
-                // ...а фоновые досинхроны (30 с) подмешивали бы 4h-свечи в 1h-данные.
-                if (!intervalApplied && this.currentInterval !== previousInterval) {
-                    this.currentInterval = previousInterval;
-                    try { localStorage.setItem('lastTimeframe', previousInterval); } catch (e) {}
-                    if (window.wsManager?.updateSymbolAndTimeframe) {
-                        window.wsManager.updateSymbolAndTimeframe(
-                            this.currentSymbol, previousInterval, this.currentExchange, this.currentMarketType);
+                if (owner) {
+                    if (!intervalApplied && this.currentInterval !== previousInterval) {
+                        this.currentInterval = previousInterval;
+                        try { localStorage.setItem('lastTimeframe', previousInterval); } catch (e) {}
+                        if (window.wsManager?.updateSymbolAndTimeframe) {
+                            window.wsManager.updateSymbolAndTimeframe(
+                                this.currentSymbol, previousInterval, this.currentExchange, this.currentMarketType);
+                        }
                     }
+                    this._isSwitchingInterval = false;
+                    this._updatesSuspended = false;
+                    if (this.priceManager) this.priceManager.resume?.();
                 }
-                this._isSwitchingInterval = false;
-                this._updatesSuspended = false;
-                if (this.priceManager) this.priceManager.resume?.();
-            }
-            // [VP-MIN-1] было здесь, ДО снятия затемнения: _startNewCandleChecker()
-            // синхронно вызывал check(), тот запускал _catchUpMissedCandles(), и его
-            // ответ прилетал ПОСЛЕ оверлея — последняя свеча дорисовывалась на виду.
-            const restartTimers = () => {
-                if (this._destroyed || !owner) return;
-                this._startPeriodicSync();
-                this._startNewCandleChecker();
-            };
-            // [FIX-JUMP2] Затемнение при смене ТФ снимается ТОЛЬКО после того, как
-            // график «уселся». Что могло дёрнуть его уже НА ВИДУ:
-            //   • _syncRecentCandles() догружает пропущенные свечи -> autoScale() (~стр. 924);
-            //   • _startNewCandleChecker() сразу гоняет _catchUpMissedCandles();
-            //   • _healDataGaps() лечит дырки асинхронно и тоже перерисовывает.
-            // Теперь всё это происходит под чёрным оверлеем — как в switchSymbol.
-            // Досинхрон пропускаем, если кэш уже досинхронизирован под оверлеем
-            // (bgRefreshDone === true) — лишний сетевой запрос не нужен.
-            const stale = this._activeGeneration !== generationId; // уже другое переключение
-            if (stale || !intervalApplied) {
-                // либо график уже принадлежит другому переключению (оверлей гасит оно),
-                // либо данные нового ТФ не легли (ошибка) — ждать нечего, гасим сразу.
-                this._hideSymbolSwitchOverlay();
-                restartTimers();   // [VP-MIN-1]
-            } else {
-                const genAtHide = this._activeGeneration;
-                // [FIX-PENULT] bgRefreshDone больше не повод пропускать досинхрон:
-                // refreshCandlesInBackground() теперь сверяет весь хвост, но
-                // _syncRecentCandles() дополнительно тянет 3 последние свечи и лечит
-                // плейсхолдер. Оба прогона идут ПОД затемнением, «прыжка» на виду нет.
-                // [FIX-LAST-CANDLE] Итоговый баланс скорости и корректности:
-                //  • stale-кэш (данные часовой давности) — полный добор хвоста под
-                //    затемнением (лимит 2500 мс);
-                //  • обычный кэш с неотрисованным хвостом (плейсхолдер или дыра
-                //    в 1-5 баров) — ОДИН лёгкий добор под затемнением: как правило
-                //    300-500 мс, жёсткий лимит 900 мс. График открывается с ПОЛНОСТЬЮ
-                //    отрисованной последней свечой — ничего не «дорабатывает» на виду;
-                //  • кэш с уже актуальным хвостом — короткий пауза на дорисовку
-                //    индикаторов и сразу показ;
-                //  • сетевая загрузка — как прежде (короткий досинхрон под оверлеем).
-                const settle = isStale
-                    ? Promise.race([
-                        (async () => {
-                            this._lastGapHealAttempt = 0;
-                            await this._catchUpMissedCandles().catch(() => {});
-                            await this._syncRecentCandles().catch(() => {});
-                        })(),
-                        new Promise(r => setTimeout(r, 2500))
-                    ])
-                    : (isFromCache && cacheTailNeedsSync)
-                    ? Promise.race([
-                        (async () => {
-                            this._lastGapHealAttempt = 0;
-                            const n0 = this.chartData ? this.chartData.length : 0;
-                            await this._catchUpMissedCandles().catch(() => {});
-                            const cd = this.chartData;
-                            const n1 = cd ? cd.length : 0;
-                            if (n1 !== n0) {
-                                // добавлены недостающие бары — пересчёт залоченного масштаба
-                                try { this.autoScale(); } catch (e) {}
-                                return;
-                            }
-                            // бары не добавлялись: проверяем, закрыт ли плейсхолдер/хвост
-                            const last = (cd && n1) ? cd[n1 - 1] : null;
-                            let stillBad = true;
-                            try {
-                                stillBad = !last || last._isPlaceholder === true ||
-                                    (this._alignTimeForInterval(this._nowSec(), this.currentInterval) - last.time > 0);
-                            } catch (e) {}
-                            if (stillBad) await this._syncRecentCandles().catch(() => {});
-                        })(),
-                        new Promise(r => setTimeout(r, 900))
-                    ])
-                    : isFromCache
-                    ? new Promise(r => setTimeout(r, 120))
-                    : (!bgRefreshDone)
-                    ? Promise.race([
-                        this._syncRecentCandles().catch(() => {}),
-                        new Promise(r => setTimeout(r, 1200))   // жёсткий лимит: оверлей не залипнет
-                    ])
-                    : new Promise(r => setTimeout(r, 60));
-                // [VP-STUCK] _doubleFrame вместо голого двойного rAF: в скрытой
-                // вкладке затемнение иначе не гасло вообще.
-                settle
-                    .then(() => new Promise(r => this._doubleFrame(r)))
-                    .then(() => {
-                        if (this._destroyed) return;
-                        if (this._activeGeneration !== genAtHide) return; // график уже чужой
-                        this._hideSymbolSwitchOverlay();
-                        restartTimers();   // [VP-MIN-1] строго после снятия затемнения
-                        this._scheduleCachePrewarm();   // [FIX-PREWARM] прогреть остальные ТФ в фоне
-                    })
-                    .catch(() => {
-                        try { this._hideSymbolSwitchOverlay(); } catch (e) {}
-                        restartTimers();   // [VP-MIN-1]
-                    });
-            }
+
+                const restartTimers = () => {
+                    if (this._destroyed || !owner) return;
+                    this._startPeriodicSync();
+                    this._startNewCandleChecker();
+                };
+
+                const stale = this._activeGeneration !== generationId;
+                if (stale || !intervalApplied) {
+                    this._hideSymbolSwitchOverlay();
+                    restartTimers();
+                } else {
+                    const genAtHide = this._activeGeneration;
+                    const settle = isStale
+                        ? Promise.race([
+                            (async () => {
+                                this._lastGapHealAttempt = 0;
+                                await this._catchUpMissedCandles().catch(() => {});
+                                await this._syncRecentCandles().catch(() => {});
+                            })(),
+                            new Promise(r => setTimeout(r, 2500))
+                        ])
+                        : (isFromCache && cacheTailNeedsSync)
+                        ? Promise.race([
+                            (async () => {
+                                this._lastGapHealAttempt = 0;
+                                const n0 = this.chartData ? this.chartData.length : 0;
+                                await this._catchUpMissedCandles().catch(() => {});
+                                const cd = this.chartData;
+                                const n1 = cd ? cd.length : 0;
+                                if (n1 !== n0) {
+                                    try { this.autoScale(); } catch (e) {}
+                                    return;
+                                }
+                                const last = (cd && n1) ? cd[n1 - 1] : null;
+                                let stillBad = true;
+                                try {
+                                    stillBad = !last || last._isPlaceholder === true ||
+                                        (this._alignTimeForInterval(this._nowSec(), this.currentInterval) - last.time > 0);
+                                } catch (e) {}
+                                if (stillBad) await this._syncRecentCandles().catch(() => {});
+                            })(),
+                            new Promise(r => setTimeout(r, 900))
+                        ])
+                        : isFromCache
+                        ? new Promise(r => setTimeout(r, 120))
+                        : (!bgRefreshDone)
+                        ? Promise.race([
+                            this._syncRecentCandles().catch(() => {}),
+                            new Promise(r => setTimeout(r, 1200))
+                        ])
+                        : new Promise(r => setTimeout(r, 60));
+
+                    settle
+                        .then(() => new Promise(r => this._doubleFrame(r)))
+                        .then(() => {
+                            if (this._destroyed) return;
+                            if (this._activeGeneration !== genAtHide) return;
+                            this._hideSymbolSwitchOverlay();
+                            restartTimers();
+                            this._scheduleCachePrewarm();
+                        })
+                        .catch(() => {
+                            try { this._hideSymbolSwitchOverlay(); } catch (e) {}
+                            restartTimers();
+                        });
+                }
             } catch (finErr) {
                 console.error('❌ switchInterval: сбой в finally — снимаю затемнение принудительно', finErr);
                 try { this._hideSymbolSwitchOverlay(); } catch (e) {}
