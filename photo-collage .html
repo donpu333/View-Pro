@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Фото Коллаж 6000×4500</title>
+   
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="./favicon.svg">
@@ -66,19 +67,15 @@
             margin-bottom: 20px;
             width: 100%;
         }
-        /* ✅ Ключевое исправление №1: контейнеры не растягиваются по высоте */
-        .upload-top, .upload-bottom, .two-images-layout {
+        .upload-top, .upload-bottom, .four-images-layout, .two-images-layout {
             display: flex;
             gap: 15px;
             width: 100%;
-            align-items: flex-start;
         }
-        /* ✅ Ключевое исправление №2: grid-ячейки тоже не растягиваются */
         .four-images-layout {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 15px;
-            align-items: start;
         }
 
         .upload-box {
@@ -122,16 +119,15 @@
             flex-shrink: 0;
         }
 
-        /* ✅ Ключевое исправление №3: превью не растягивается flex-ом,
-           высота задаётся явно из JS под аспект фото */
         .preview-container {
             position: relative;
             width: 100%;
-            flex: 0 0 auto;
-            min-height: 200px;
+            flex: 1 1 0;
+            min-height: 150px;
             background: #0a0a12;
             border-radius: 8px;
             overflow: hidden;
+            /* Высота будет управляться через aspect-ratio в JS */
         }
         .preview-img {
             position: absolute;
@@ -139,7 +135,7 @@
             left: 0;
             width: 100%;
             height: 100%;
-            object-fit: contain;
+            object-fit: cover; /* Изменено на cover для соответствия логике без пустых мест */
             display: none;
         }
         .draggable-text {
@@ -228,8 +224,7 @@
             border: 1px solid #2a2a3a;
             width: 100%;
         }
-        /* ✅ Ключевое исправление №4: строка объединения тоже не растягивает блоки */
-        .combine-row { display: flex; gap: 15px; flex-wrap: wrap; width: 100%; align-items: flex-start; }
+        .combine-row { display: flex; gap: 15px; flex-wrap: wrap; width: 100%; }
         .combine-row .upload-box { flex: 1; min-width: 300px; }
 
         @media (max-width: 768px) {
@@ -245,7 +240,7 @@
 <div class="collage-container">
     <header class="collage-header">
         <h1 class="collage-title">Фото Коллаж 6000×4500</h1>
-        <p class="collage-subtitle">Контейнеры автоматически подстраиваются под фото</p>
+        <p class="collage-subtitle">Рамки автоматически подстраиваются под размер фото</p>
     </header>
 
     <div class="collage-mode-selector">
@@ -505,8 +500,8 @@
             previewImg: document.getElementById(prevId),
             select: document.getElementById(selId),
             image: null,
-            relX: 0.1,
-            relY: 0.1,
+            relX: 0.5,  
+            relY: 0.5,  
             cW:0, cH:0, iW:0, iH:0,
             scale: 1,
             displayW: 0,
@@ -552,23 +547,23 @@
                 if(!drag) return;
                 const parent = s.textEl.parentElement;
                 const pr = parent.getBoundingClientRect();
-
+                
                 let nx = e.clientX-pr.left-offX;
                 let ny = e.clientY-pr.top-offY;
-
-                const minX = s.offsetX;
-                const minY = s.offsetY;
-                const maxX = s.offsetX + s.displayW - s.textEl.offsetWidth;
-                const maxY = s.offsetY + s.displayH - s.textEl.offsetHeight;
-
+                
+                const minX = 0;
+                const minY = 0;
+                const maxX = s.displayW - s.textEl.offsetWidth;
+                const maxY = s.displayH - s.textEl.offsetHeight;
+                
                 nx = Math.max(minX, Math.min(nx, maxX));
                 ny = Math.max(minY, Math.min(ny, maxY));
-
+                
                 s.textEl.style.left = nx+'px';
                 s.textEl.style.top = ny+'px';
-
-                const relX = (nx - s.offsetX) / s.displayW;
-                const relY = (ny - s.offsetY) / s.displayH;
+                
+                const relX = nx / s.displayW;
+                const relY = ny / s.displayH;
                 s.relX = Math.max(0, Math.min(1, relX));
                 s.relY = Math.max(0, Math.min(1, relY));
             });
@@ -579,7 +574,7 @@
 
     function bindSelects(data) {
         Object.values(data).forEach(s=>{
-            s.select.onchange = ()=> {
+            s.select.onchange = ()=> { 
                 s.textEl.textContent = s.select.value;
                 if (s.hasImage) {
                     updateTextPosition(s);
@@ -590,21 +585,6 @@
     }
     bindSelects(d3); bindSelects(d4); bindSelects(d2);
 
-    // ✅ Новая функция: подгоняет высоту ПРЕВЬЮ-КОНТЕЙНЕРА под аспект фото.
-    //    Ширина берётся у самого превью-контейнера, а не у всей строки.
-    function fitPreviewToImage(container, img) {
-        if (!container || !img || img.style.display !== 'block') return;
-        const cw = container.offsetWidth;
-        const iw = img.naturalWidth;
-        const ih = img.naturalHeight;
-        if (cw && iw && ih) {
-            container.style.minHeight = '0';
-            container.style.height = (cw * ih / iw) + 'px';
-        }
-    }
-
-    // ✅ Исправлено: теперь вызываем fitPreviewToImage для превью-контейнера,
-    //    а не adjustContainerHeight для всей строки/сетки.
     function bindUpload(inputId, key, data) {
         const inp = document.getElementById(inputId);
         if(!inp) return;
@@ -619,15 +599,26 @@
                     data[key].image = img;
                     data[key].previewImg.src = ev.target.result;
                     data[key].previewImg.style.display = 'block';
-
-                    const previewContainer = data[key].previewImg.parentElement;
-                    // небольшая задержка, чтобы DOM успел пересчитать ширину
-                    setTimeout(() => {
-                        fitPreviewToImage(previewContainer, data[key].previewImg);
-                        updateSlotMetrics(data[key]);
-                        if (!data[key].hasImage) data[key].hasImage = true;
-                        updateTextPosition(data[key]);
-                    }, 50);
+                    
+                    const container = data[key].previewImg.parentElement;
+                    if (container) {
+                        setTimeout(() => {
+                            const imgWidth = img.naturalWidth;
+                            const imgHeight = img.naturalHeight;
+                            if (imgWidth && imgHeight) {
+                                // Рамка строго подстраивается под пропорции фото, устраняя пустые места
+                                container.style.aspectRatio = `${imgWidth} / ${imgHeight}`;
+                                container.style.height = 'auto';
+                                container.style.minHeight = '0';
+                            }
+                            updateSlotMetrics(data[key]);
+                            
+                            if (!data[key].hasImage) {
+                                data[key].hasImage = true;
+                            }
+                            updateTextPosition(data[key]);
+                        }, 50);
+                    }
                     checkReady();
                 };
                 img.src = ev.target.result;
@@ -635,15 +626,15 @@
             reader.readAsDataURL(file);
         };
     }
-
-    bindUpload('imgTL','tl',d3);
-    bindUpload('imgTR','tr',d3);
+    
+    bindUpload('imgTL','tl',d3); 
+    bindUpload('imgTR','tr',d3); 
     bindUpload('imgBT','bt',d3);
-    bindUpload('img4TL','tl',d4);
-    bindUpload('img4TR','tr',d4);
-    bindUpload('img4BL','bl',d4);
+    bindUpload('img4TL','tl',d4); 
+    bindUpload('img4TR','tr',d4); 
+    bindUpload('img4BL','bl',d4); 
     bindUpload('img4BR','br',d4);
-    bindUpload('img2L','l',d2);
+    bindUpload('img2L','l',d2); 
     bindUpload('img2R','r',d2);
 
     function updateSlotMetrics(s) {
@@ -653,7 +644,7 @@
         s.cH = p.offsetHeight;
         s.iW = s.previewImg.naturalWidth;
         s.iH = s.previewImg.naturalHeight;
-
+        
         const scaleByW = s.cW / s.iW;
         const scaleByH = s.cH / s.iH;
         s.scale = Math.min(scaleByW, scaleByH);
@@ -676,10 +667,12 @@
         genBtn.disabled = !Object.values(data).every(s=>s.image);
     }
 
-    function drawImgContain(ctx, img, ox, oy, tw, th) {
+    // Отрисовка изображения на canvas с полным заполнением области (аналог object-fit: cover)
+    // Это гарантирует отсутствие пустых мест в финальном коллаже
+    function drawImgCover(ctx, img, ox, oy, tw, th) {
         const scaleByW = tw / img.naturalWidth;
         const scaleByH = th / img.naturalHeight;
-        const scale = Math.min(scaleByW, scaleByH);
+        const scale = Math.max(scaleByW, scaleByH); // Используем Math.max для заполнения
         const dw = img.naturalWidth * scale;
         const dh = img.naturalHeight * scale;
         const dx = ox + (tw - dw) / 2;
@@ -687,27 +680,28 @@
         ctx.drawImage(img, dx, dy, dw, dh);
     }
 
+    // Точный расчет координат текста с учетом алгоритма cover
     function drawTxt(ctx, s, text, ox, oy, tw, th) {
         if(!s.iW) return;
-
+        
         const scaleByW = tw / s.iW;
         const scaleByH = th / s.iH;
-        const cScale = Math.min(scaleByW, scaleByH);
+        const cScale = Math.max(scaleByW, scaleByH); // Синхронизировано с drawImgCover
         const cDisplayW = s.iW * cScale;
         const cDisplayH = s.iH * cScale;
         const cOffsetX = (tw - cDisplayW) / 2;
         const cOffsetY = (th - cDisplayH) / 2;
-
+        
         const tx = ox + cOffsetX + s.relX * cDisplayW;
         const ty = oy + cOffsetY + s.relY * cDisplayH;
-
+        
         ctx.font = 'bold 120px Montserrat';
         ctx.textBaseline = 'top';
         ctx.fillStyle = 'white';
         ctx.shadowColor = 'rgba(0,0,0,0.8)';
         ctx.shadowBlur = 8;
         ctx.fillText(text, tx, ty);
-        ctx.shadowColor = 'transparent';
+        ctx.shadowColor = 'transparent'; 
         ctx.shadowBlur = 0;
         ctx.textBaseline = 'alphabetic';
     }
@@ -725,22 +719,22 @@
 
         if(mode==='three'){
             const w2=CW/2;
-            drawImgContain(ctx, d3.tl.image, 0, 0, w2, TOPH);
+            drawImgCover(ctx, d3.tl.image, 0, 0, w2, TOPH);
             drawTxt(ctx, d3.tl, d3.tl.textEl.textContent, 0, 0, w2, TOPH);
-            drawImgContain(ctx, d3.tr.image, w2, 0, w2, TOPH);
+            drawImgCover(ctx, d3.tr.image, w2, 0, w2, TOPH);
             drawTxt(ctx, d3.tr, d3.tr.textEl.textContent, w2, 0, w2, TOPH);
-            drawImgContain(ctx, d3.bt.image, 0, TOPH, CW, BOTH);
+            drawImgCover(ctx, d3.bt.image, 0, TOPH, CW, BOTH);
             drawTxt(ctx, d3.bt, d3.bt.textEl.textContent, 0, TOPH, CW, BOTH);
         } else if(mode==='four'){
             const hw=CW/2, hh=CH/2;
-            drawImgContain(ctx, d4.tl.image, 0, 0, hw, hh); drawTxt(ctx, d4.tl, d4.tl.textEl.textContent, 0, 0, hw, hh);
-            drawImgContain(ctx, d4.tr.image, hw, 0, hw, hh); drawTxt(ctx, d4.tr, d4.tr.textEl.textContent, hw, 0, hw, hh);
-            drawImgContain(ctx, d4.bl.image, 0, hh, hw, hh); drawTxt(ctx, d4.bl, d4.bl.textEl.textContent, 0, hh, hw, hh);
-            drawImgContain(ctx, d4.br.image, hw, hh, hw, hh); drawTxt(ctx, d4.br, d4.br.textEl.textContent, hw, hh, hw, hh);
+            drawImgCover(ctx, d4.tl.image, 0, 0, hw, hh); drawTxt(ctx, d4.tl, d4.tl.textEl.textContent, 0, 0, hw, hh);
+            drawImgCover(ctx, d4.tr.image, hw, 0, hw, hh); drawTxt(ctx, d4.tr, d4.tr.textEl.textContent, hw, 0, hw, hh);
+            drawImgCover(ctx, d4.bl.image, 0, hh, hw, hh); drawTxt(ctx, d4.bl, d4.bl.textEl.textContent, 0, hh, hw, hh);
+            drawImgCover(ctx, d4.br.image, hw, hh, hw, hh); drawTxt(ctx, d4.br, d4.br.textEl.textContent, hw, hh, hw, hh);
         } else {
             const hh=CH/2;
-            drawImgContain(ctx, d2.l.image, 0, 0, CW, hh); drawTxt(ctx, d2.l, d2.l.textEl.textContent, 0, 0, CW, hh);
-            drawImgContain(ctx, d2.r.image, 0, hh, CW, hh); drawTxt(ctx, d2.r, d2.r.textEl.textContent, 0, hh, CW, hh);
+            drawImgCover(ctx, d2.l.image, 0, 0, CW, hh); drawTxt(ctx, d2.l, d2.l.textEl.textContent, 0, 0, CW, hh);
+            drawImgCover(ctx, d2.r.image, 0, hh, CW, hh); drawTxt(ctx, d2.r, d2.r.textEl.textContent, 0, hh, CW, hh);
         }
         canvas.style.display='block';
         dlBtn.disabled=false;
@@ -777,7 +771,6 @@
     const combBtn=document.getElementById('combineBtn'), dlComb=document.getElementById('dlCombinedBtn');
     const combCanvas=document.getElementById('combinedCollageCanvas');
 
-    // ✅ Исправлено: подгоняем превью-контейнер, а не весь upload-box
     function loadC(inp, prev, setter){
         inp.onchange = e=>{
             const f=e.target.files[0]; if(!f) return;
@@ -785,22 +778,30 @@
             const r=new FileReader();
             r.onload=ev=>{
                 const img=new Image();
-                img.onload=()=>{
-                    setter(img);
-                    prev.src=ev.target.result;
-                    prev.style.display='block';
-                    const pc = prev.parentElement;
-                    setTimeout(() => {
-                        fitPreviewToImage(pc, prev);
-                    }, 50);
-                    combBtn.disabled=!(img1&&img2);
+                img.onload=()=>{ 
+                    setter(img); 
+                    prev.src=ev.target.result; 
+                    prev.style.display='block'; 
+                    const container = prev.parentElement;
+                    if (container) {
+                        setTimeout(() => {
+                            const imgWidth = img.naturalWidth;
+                            const imgHeight = img.naturalHeight;
+                            if (imgWidth && imgHeight) {
+                                container.style.aspectRatio = `${imgWidth} / ${imgHeight}`;
+                                container.style.height = 'auto';
+                                container.style.minHeight = '0';
+                            }
+                        }, 50);
+                    }
+                    combBtn.disabled=!(img1&&img2); 
                 };
                 img.src=ev.target.result;
             };
             r.readAsDataURL(f);
         };
     }
-    loadC(c1,p1,i=>{img1=i;});
+    loadC(c1,p1,i=>{img1=i;}); 
     loadC(c2,p2,i=>{img2=i;});
 
     combBtn.onclick=()=>{
@@ -808,10 +809,10 @@
         combCanvas.width=CW; combCanvas.height=CH*2;
         const ctx=combCanvas.getContext('2d');
         ctx.fillStyle='#1a1a26'; ctx.fillRect(0,0,CW,CH*2);
-
-        drawImgContain(ctx, img1, 0, 0, CW, CH);
-        drawImgContain(ctx, img2, 0, CH, CW, CH);
-
+        
+        drawImgCover(ctx, img1, 0, 0, CW, CH);
+        drawImgCover(ctx, img2, 0, CH, CW, CH);
+        
         combCanvas.style.display='block'; dlComb.disabled=false;
     };
     dlComb.onclick=()=>{
@@ -821,24 +822,15 @@
         a.href=combCanvas.toDataURL('image/png'); a.click();
     };
 
-    // ✅ Новое: пересчёт высоты превью при изменении размера окна
-    let resizeTimer;
+    // Пересчет позиций при изменении размера окна для сохранения корректного отображения
     window.addEventListener('resize', () => {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => {
-            [d3, d4, d2].forEach(data => {
-                Object.values(data).forEach(s => {
-                    if (s.hasImage && s.previewImg.style.display === 'block') {
-                        const pc = s.previewImg.parentElement;
-                        fitPreviewToImage(pc, s.previewImg);
-                        updateSlotMetrics(s);
-                        updateTextPosition(s);
-                    }
-                });
-            });
-            if (img1 && p1.style.display === 'block') fitPreviewToImage(p1.parentElement, p1);
-            if (img2 && p2.style.display === 'block') fitPreviewToImage(p2.parentElement, p2);
-        }, 150);
+        const data = getData();
+        Object.values(data).forEach(s => {
+            if (s.hasImage) {
+                updateSlotMetrics(s);
+                updateTextPosition(s);
+            }
+        });
     });
 })();
 </script>
