@@ -277,6 +277,12 @@
             word-break: break-word;
             display: inline-block;
         }
+        /* ✅ Серый плейсхолдер вместо слова "Текст" */
+        .ft-content.is-empty::before {
+            content: attr(data-placeholder);
+            color: rgba(255,255,255,0.35);
+            pointer-events: none;
+        }
         .ft-del {
             display: none;
             align-items: center;
@@ -996,9 +1002,10 @@
     function addFreeText(fontRel, color) {
         const el = document.createElement('div');
         el.className = 'free-text';
+        // ✅ Пустое поле + плейсхолдер вместо слова "Текст"
         el.innerHTML = `
             <span class="ft-handle" title="Перетащить">⋮⋮</span>
-            <span class="ft-content" contenteditable="true" spellcheck="false">Текст</span>
+            <span class="ft-content is-empty" contenteditable="true" spellcheck="false" data-placeholder="Текст"></span>
             <button class="ft-del" title="Удалить">✕</button>
         `;
         el.style.color = color;
@@ -1012,7 +1019,7 @@
 
         const f = {
             el,
-            text: 'Текст',
+            text: '',
             relX: rx,
             relY: ry,
             fontRel,
@@ -1028,6 +1035,7 @@
 
         content.addEventListener('input', () => {
             f.text = content.innerText;
+            content.classList.toggle('is-empty', !content.innerText.trim());
         });
 
         content.addEventListener('paste', e => {
@@ -1111,7 +1119,7 @@
 
         freeTexts.forEach(f => {
             const text = f.text || '';
-            if (!text.trim()) return;
+            if (!text.trim()) return; // пустые/плейсхолдер не рисуем
             const contentEl = f.el.querySelector('.ft-content');
             const cr = contentEl.getBoundingClientRect();
             const fontPxCss = parseFloat(getComputedStyle(contentEl).fontSize) || 16;
