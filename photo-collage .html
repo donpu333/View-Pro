@@ -89,12 +89,36 @@
             flex-direction: column;
             min-width: 0;
         }
-        .upload-box h3 {
-            font-size: 1rem;
-            color: #b0c7ff;
+        .upload-box-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
             margin-bottom: 8px;
             flex-shrink: 0;
         }
+        .upload-box-head h3 {
+            font-size: 1rem;
+            color: #b0c7ff;
+            margin-bottom: 0;
+        }
+        .clear-img-btn {
+            background: #c0392b;
+            color: #fff;
+            border: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            font-size: 12px;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0;
+            flex-shrink: 0;
+            opacity: 0.55;
+            transition: opacity 0.2s;
+        }
+        .clear-img-btn:hover { opacity: 1; }
+
         .collage-file-input {
             width: 100%;
             background: #2a2a35;
@@ -208,7 +232,6 @@
             margin-top: 10px;
         }
 
-        /* === Обёртка канваса с overlay-текстом === */
         .canvas-wrap {
             position: relative;
             width: 100%;
@@ -222,11 +245,18 @@
             display: block;
             border-radius: 10px;
         }
+        #combineCanvasWrap {
+            display: none;
+            margin-top: 15px;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+        }
+        #combineCanvasWrap.visible { display: block; }
         #combinedCollageCanvas {
             width: 100%;
-            display: none;
+            display: block;
             border-radius: 10px;
-            margin-top: 15px;
         }
 
         .free-text-layer {
@@ -251,9 +281,7 @@
             pointer-events: auto;
             user-select: none;
         }
-        .free-text:hover {
-            background: rgba(67,97,238,0.15);
-        }
+        .free-text:hover { background: rgba(67,97,238,0.15); }
         .free-text:focus-within {
             background: rgba(67,97,238,0.28);
             box-shadow: 0 0 0 1px #4361ee;
@@ -277,7 +305,6 @@
             word-break: break-word;
             display: inline-block;
         }
-        /* ✅ Серый плейсхолдер вместо слова "Текст" */
         .ft-content.is-empty::before {
             content: attr(data-placeholder);
             color: rgba(255,255,255,0.35);
@@ -300,7 +327,27 @@
         .free-text:hover .ft-del,
         .free-text:focus-within .ft-del { display: inline-flex; }
 
-        /* Тулбар для текста */
+        .combine-label {
+            cursor: move;
+            background: rgba(0,0,0,0.72);
+            padding: 4px 10px !important;
+            border-radius: 6px !important;
+            user-select: none !important;
+        }
+        .combine-label:hover {
+            background: rgba(67,97,238,0.35) !important;
+            box-shadow: 0 0 0 1px #4361ee;
+        }
+        .combine-label .ft-content {
+            pointer-events: none;
+            cursor: move;
+            user-select: none;
+        }
+        .combine-label .ft-handle {
+            opacity: 0.7;
+            font-size: 0.85em;
+        }
+
         .free-text-toolbar {
             display: flex;
             justify-content: center;
@@ -346,6 +393,92 @@
         .combine-row { display: flex; gap: 15px; flex-wrap: wrap; width: 100%; }
         .combine-row .upload-box { flex: 1; min-width: 300px; }
 
+        .combine-options {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 15px 20px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+            padding: 10px 15px;
+            background: #12121a;
+            border-radius: 10px;
+            border: 1px solid #2a2a3a;
+        }
+        .combine-options label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: #bbb;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        .combine-options input[type="number"] {
+            width: 80px;
+            background: #2a2a35;
+            color: #fff;
+            border: 1px solid #444;
+            padding: 5px 8px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+        .combine-options input[type="number"]:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+        }
+        .combine-options input[type="text"] {
+            width: 130px;
+            background: #2a2a35;
+            color: #fff;
+            border: 1px solid #444;
+            padding: 5px 8px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+        .combine-options input[type="color"] {
+            width: 40px; height: 30px;
+            border: none; background: transparent;
+            cursor: pointer; padding: 0;
+        }
+        .use-main-btn {
+            width: 100%;
+            background: #2a2a35;
+            color: #b0c7ff;
+            border: 1px solid #3a3a4a;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            margin-bottom: 8px;
+            transition: 0.2s;
+        }
+        .use-main-btn:hover {
+            background: #4361ee;
+            color: white;
+            border-color: #4361ee;
+        }
+        .combine-info {
+            text-align: center;
+            color: #aaa;
+            font-size: 0.9rem;
+            margin-top: 10px;
+            min-height: 1.2em;
+        }
+
+        .size-mode-btn {
+            background: #2a2a35;
+            color: #bbb;
+            border: 1px solid #3a3a4a;
+            padding: 6px 16px;
+            border-radius: 16px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.85rem;
+            transition: 0.2s;
+        }
+        .size-mode-btn:hover:not(.active) { border-color: #4cc9f0; color: #4cc9f0; }
+        .size-mode-btn.active { background: #4361ee; color: #fff; border-color: #4361ee; }
+
         @media (max-width: 768px) {
             .collage-container { max-width: 100vw; padding: 10px; }
             .upload-top, .two-images-layout, .combine-row { flex-direction: column; }
@@ -369,11 +502,10 @@
         <button id="twoModeBtn" class="mode-btn">2 фото</button>
     </div>
 
-    <!-- ================= 3 фото: 1D / 1H / 5M ================= -->
     <div id="threeLayout" class="collage-layout">
         <div class="upload-top" id="uploadTop3">
             <div class="upload-box">
-                <h3>Верхнее левое</h3>
+                <div class="upload-box-head"><h3>Верхнее левое</h3><button class="clear-img-btn" data-input="imgTL" title="Удалить фото">✕</button></div>
                 <input type="file" id="imgTL" class="collage-file-input" accept="image/*">
                 <select id="selTL" class="tf-select">
                     <option value="1D" selected>1D</option>
@@ -390,7 +522,7 @@
                 </div>
             </div>
             <div class="upload-box">
-                <h3>Верхнее правое</h3>
+                <div class="upload-box-head"><h3>Верхнее правое</h3><button class="clear-img-btn" data-input="imgTR" title="Удалить фото">✕</button></div>
                 <input type="file" id="imgTR" class="collage-file-input" accept="image/*">
                 <select id="selTR" class="tf-select">
                     <option value="1H" selected>1ч</option>
@@ -409,7 +541,7 @@
         </div>
         <div class="upload-bottom" id="uploadBottom3">
             <div class="upload-box">
-                <h3>Нижнее</h3>
+                <div class="upload-box-head"><h3>Нижнее</h3><button class="clear-img-btn" data-input="imgBT" title="Удалить фото">✕</button></div>
                 <input type="file" id="imgBT" class="collage-file-input" accept="image/*">
                 <select id="selBT" class="tf-select">
                     <option value="5M" selected>5м</option>
@@ -428,11 +560,10 @@
         </div>
     </div>
 
-    <!-- ================= 3 фото: 1ч / 5м / 1м ================= -->
     <div id="threeLayout2" class="collage-layout" style="display:none">
         <div class="upload-top" id="uploadTop3b">
             <div class="upload-box">
-                <h3>Верхнее левое</h3>
+                <div class="upload-box-head"><h3>Верхнее левое</h3><button class="clear-img-btn" data-input="imgTL2" title="Удалить фото">✕</button></div>
                 <input type="file" id="imgTL2" class="collage-file-input" accept="image/*">
                 <select id="selTL2" class="tf-select">
                     <option value="1ч" selected>1ч</option>
@@ -450,7 +581,7 @@
                 </div>
             </div>
             <div class="upload-box">
-                <h3>Верхнее правое</h3>
+                <div class="upload-box-head"><h3>Верхнее правое</h3><button class="clear-img-btn" data-input="imgTR2" title="Удалить фото">✕</button></div>
                 <input type="file" id="imgTR2" class="collage-file-input" accept="image/*">
                 <select id="selTR2" class="tf-select">
                     <option value="5м" selected>5м</option>
@@ -470,7 +601,7 @@
         </div>
         <div class="upload-bottom" id="uploadBottom3b">
             <div class="upload-box">
-                <h3>Нижнее</h3>
+                <div class="upload-box-head"><h3>Нижнее</h3><button class="clear-img-btn" data-input="imgBT2" title="Удалить фото">✕</button></div>
                 <input type="file" id="imgBT2" class="collage-file-input" accept="image/*">
                 <select id="selBT2" class="tf-select">
                     <option value="1м" selected>1м</option>
@@ -490,11 +621,10 @@
         </div>
     </div>
 
-    <!-- ================= 4 фото ================= -->
     <div id="fourLayout" class="collage-layout" style="display:none">
         <div class="four-images-layout" id="fourLayout4">
             <div class="upload-box">
-                <h3>1ч</h3>
+                <div class="upload-box-head"><h3>1ч</h3><button class="clear-img-btn" data-input="img4TL" title="Удалить фото">✕</button></div>
                 <input type="file" id="img4TL" class="collage-file-input" accept="image/*">
                 <select id="sel4TL" class="tf-select">
                     <option value="1ч" selected>1ч</option>
@@ -511,7 +641,7 @@
                 </div>
             </div>
             <div class="upload-box">
-                <h3>15м</h3>
+                <div class="upload-box-head"><h3>15м</h3><button class="clear-img-btn" data-input="img4TR" title="Удалить фото">✕</button></div>
                 <input type="file" id="img4TR" class="collage-file-input" accept="image/*">
                 <select id="sel4TR" class="tf-select">
                     <option value="15м" selected>15м</option>
@@ -528,7 +658,7 @@
                 </div>
             </div>
             <div class="upload-box">
-                <h3>5м</h3>
+                <div class="upload-box-head"><h3>5м</h3><button class="clear-img-btn" data-input="img4BL" title="Удалить фото">✕</button></div>
                 <input type="file" id="img4BL" class="collage-file-input" accept="image/*">
                 <select id="sel4BL" class="tf-select">
                     <option value="5м" selected>5м</option>
@@ -545,7 +675,7 @@
                 </div>
             </div>
             <div class="upload-box">
-                <h3>1м</h3>
+                <div class="upload-box-head"><h3>1м</h3><button class="clear-img-btn" data-input="img4BR" title="Удалить фото">✕</button></div>
                 <input type="file" id="img4BR" class="collage-file-input" accept="image/*">
                 <select id="sel4BR" class="tf-select">
                     <option value="1м" selected>1м</option>
@@ -564,11 +694,10 @@
         </div>
     </div>
 
-    <!-- ================= 2 фото ================= -->
     <div id="twoLayout" class="collage-layout" style="display:none">
         <div class="two-images-layout" id="twoLayout2">
             <div class="upload-box">
-                <h3>Левое</h3>
+                <div class="upload-box-head"><h3>Левое</h3><button class="clear-img-btn" data-input="img2L" title="Удалить фото">✕</button></div>
                 <input type="file" id="img2L" class="collage-file-input" accept="image/*">
                 <select id="sel2L" class="tf-select">
                     <option value="1D" selected>1D</option>
@@ -585,7 +714,7 @@
                 </div>
             </div>
             <div class="upload-box">
-                <h3>Правое</h3>
+                <div class="upload-box-head"><h3>Правое</h3><button class="clear-img-btn" data-input="img2R" title="Удалить фото">✕</button></div>
                 <input type="file" id="img2R" class="collage-file-input" accept="image/*">
                 <select id="sel2R" class="tf-select">
                     <option value="1H" selected>1ч</option>
@@ -609,7 +738,6 @@
         <button id="dlBtn" class="collage-btn" disabled>💾 Скачать PNG</button>
     </div>
 
-    <!-- Тулбар для добавления произвольного текста поверх коллажа -->
     <div class="free-text-toolbar">
         <button id="addTextBtn" class="collage-btn" disabled>➕ Добавить текст</button>
         <label>Размер:
@@ -638,27 +766,72 @@
 
     <div class="combine-collage-section">
         <h3 style="color:#4cc9f0; margin-bottom:15px;">🔗 Объединить два коллажа</h3>
+
+        <div class="combine-options">
+            <label><input type="radio" name="combineDir" value="horizontal" checked> Горизонтально</label>
+            <label><input type="radio" name="combineDir" value="vertical"> Вертикально</label>
+            <label>Отступ: <input type="number" id="combineGap" value="0" min="0" max="200"> px</label>
+            <label>Фон: <input type="color" id="combineBg" value="#1a1a26"></label>
+        </div>
+
+        <div class="combine-options">
+            <button type="button" id="sizeModeFullBtn" class="size-mode-btn active">Полный размер</button>
+            <button type="button" id="sizeModeLimitedBtn" class="size-mode-btn">С ограничением</button>
+            <label>Макс. сторона:
+                <input type="number" id="combineMax" value="6000" min="500" max="15000" disabled> px
+            </label>
+        </div>
+
+        <!-- ✅ Размер подписи по умолчанию = 1 -->
+        <div class="combine-options">
+            <label><input type="checkbox" id="combineShowLabels" checked> Подписи</label>
+            <label>1-й: <input type="text" id="combineLabel1" value="ВЫХОД" maxlength="30"></label>
+            <input type="color" id="combineLabelColor1" value="#ff4d4d" title="Цвет подписи 1">
+            <label>2-й: <input type="text" id="combineLabel2" value="ОТРАБОТКА" maxlength="30"></label>
+            <input type="color" id="combineLabelColor2" value="#22c55e" title="Цвет подписи 2">
+            <label>Размер подписи: <input type="number" id="combineLabelSize" value="1" min="0.5" max="20" step="0.5"> %</label>
+        </div>
+
         <div class="combine-row">
             <div class="upload-box" id="combineBox1">
-                <h3>Первый</h3>
+                <div class="upload-box-head"><h3>Первый</h3><button class="clear-img-btn" data-combine="1" title="Удалить фото">✕</button></div>
                 <input type="file" id="combine1" class="collage-file-input" accept="image/*">
+                <button class="use-main-btn" data-target="1">↓ Взять текущий коллаж</button>
                 <div class="preview-container">
                     <img id="prevC1" class="preview-img">
                 </div>
             </div>
             <div class="upload-box" id="combineBox2">
-                <h3>Второй</h3>
+                <div class="upload-box-head"><h3>Второй</h3><button class="clear-img-btn" data-combine="2" title="Удалить фото">✕</button></div>
                 <input type="file" id="combine2" class="collage-file-input" accept="image/*">
+                <button class="use-main-btn" data-target="2">↓ Взять текущий коллаж</button>
                 <div class="preview-container">
                     <img id="prevC2" class="preview-img">
                 </div>
             </div>
         </div>
+
+        <div class="free-text-toolbar" style="margin-top:15px;">
+            <button id="combineAddTextBtn" class="collage-btn" disabled>➕ Добавить текст на результат</button>
+            <label>Размер:
+                <input type="number" id="combineFtSize" value="1" min="0.5" max="20" step="0.5"> %
+                <span style="color:#666; font-size:0.8em;">(от ширины холста)</span>
+            </label>
+            <label>Цвет:
+                <input type="color" id="combineFtColor" value="#ffffff">
+            </label>
+        </div>
+
         <div class="collage-controls">
             <button id="combineBtn" class="collage-btn" disabled>🔗 Объединить</button>
             <button id="dlCombinedBtn" class="collage-btn" disabled>💾 Скачать объединённый</button>
         </div>
-        <canvas id="combinedCollageCanvas"></canvas>
+        <div id="combineInfo" class="combine-info"></div>
+
+        <div class="canvas-wrap" id="combineCanvasWrap">
+            <canvas id="combinedCollageCanvas"></canvas>
+            <div class="free-text-layer" id="combineFreeTextLayer"></div>
+        </div>
     </div>
 </div>
 
@@ -684,7 +857,6 @@
     const freeTextLayer = document.getElementById('freeTextLayer');
     const textarea = document.getElementById('collageText');
 
-    // === Свободные надписи ===
     const freeTexts = [];
     let activeFreeText = null;
 
@@ -707,13 +879,14 @@
     btn4.onclick  = ()=>setMode('four');
     btn2.onclick  = ()=>setMode('two');
 
-    function slot(txtId, prevId, selId, def) {
+    function slot(txtId, prevId, selId, def, inputId) {
         const el = document.getElementById(txtId);
         el.textContent = def;
         return {
             textEl: el,
             previewImg: document.getElementById(prevId),
             select: document.getElementById(selId),
+            inputId: inputId || null,
             image: null,
             relX: 0.1,
             relY: 0.1,
@@ -728,24 +901,24 @@
     }
 
     const d3 = {
-        tl: slot('txtTL','prevTL','selTL','1D'),
-        tr: slot('txtTR','prevTR','selTR','1H'),
-        bt: slot('txtBT','prevBT','selBT','5M')
+        tl: slot('txtTL','prevTL','selTL','1D','imgTL'),
+        tr: slot('txtTR','prevTR','selTR','1H','imgTR'),
+        bt: slot('txtBT','prevBT','selBT','5M','imgBT')
     };
     const d3b = {
-        tl: slot('txtTL2','prevTL2','selTL2','1ч'),
-        tr: slot('txtTR2','prevTR2','selTR2','5м'),
-        bt: slot('txtBT2','prevBT2','selBT2','1м')
+        tl: slot('txtTL2','prevTL2','selTL2','1ч','imgTL2'),
+        tr: slot('txtTR2','prevTR2','selTR2','5м','imgTR2'),
+        bt: slot('txtBT2','prevBT2','selBT2','1м','imgBT2')
     };
     const d4 = {
-        tl: slot('txt4TL','prev4TL','sel4TL','1ч'),
-        tr: slot('txt4TR','prev4TR','sel4TR','15м'),
-        bl: slot('txt4BL','prev4BL','sel4BL','5м'),
-        br: slot('txt4BR','prev4BR','sel4BR','1м')
+        tl: slot('txt4TL','prev4TL','sel4TL','1ч','img4TL'),
+        tr: slot('txt4TR','prev4TR','sel4TR','15м','img4TR'),
+        bl: slot('txt4BL','prev4BL','sel4BL','5м','img4BL'),
+        br: slot('txt4BR','prev4BR','sel4BR','1м','img4BR')
     };
     const d2 = {
-        l: slot('txt2L','prev2L','sel2L','1D'),
-        r: slot('txt2R','prev2R','sel2R','1H')
+        l: slot('txt2L','prev2L','sel2L','1D','img2L'),
+        r: slot('txt2R','prev2R','sel2R','1H','img2R')
     };
 
     function getData() {
@@ -768,21 +941,16 @@
                 if(!drag) return;
                 const parent = s.textEl.parentElement;
                 const pr = parent.getBoundingClientRect();
-                
                 let nx = e.clientX-pr.left-offX;
                 let ny = e.clientY-pr.top-offY;
-                
                 const minX = s.offsetX;
                 const minY = s.offsetY;
                 const maxX = s.offsetX + s.displayW - s.textEl.offsetWidth;
                 const maxY = s.offsetY + s.displayH - s.textEl.offsetHeight;
-                
                 nx = Math.max(minX, Math.min(nx, maxX));
                 ny = Math.max(minY, Math.min(ny, maxY));
-                
                 s.textEl.style.left = nx+'px';
                 s.textEl.style.top = ny+'px';
-                
                 const relX = (nx - s.offsetX) / s.displayW;
                 const relY = (ny - s.offsetY) / s.displayH;
                 s.relX = Math.max(0, Math.min(1, relX));
@@ -797,9 +965,7 @@
         Object.values(data).forEach(s=>{
             s.select.onchange = ()=> {
                 s.textEl.textContent = s.select.value;
-                if (s.hasImage) {
-                    updateTextPosition(s);
-                }
+                if (s.hasImage) updateTextPosition(s);
             };
             s.textEl.textContent = s.select.value;
         });
@@ -831,16 +997,12 @@
                     data[key].image = img;
                     data[key].previewImg.src = ev.target.result;
                     data[key].previewImg.style.display = 'block';
-                    
                     const container = data[key].previewImg.parentElement;
                     if (container) {
                         setTimeout(() => {
                             adjustContainerHeight(container, data[key].previewImg);
                             updateSlotMetrics(data[key]);
-                            
-                            if (!data[key].hasImage) {
-                                data[key].hasImage = true;
-                            }
+                            if (!data[key].hasImage) data[key].hasImage = true;
                             updateTextPosition(data[key]);
                         }, 100);
                     }
@@ -872,7 +1034,6 @@
         s.cH = p.offsetHeight;
         s.iW = s.previewImg.naturalWidth;
         s.iH = s.previewImg.naturalHeight;
-        
         const scaleByW = s.cW / s.iW;
         const scaleByH = s.cH / s.iH;
         s.scale = Math.min(scaleByW, scaleByH);
@@ -893,6 +1054,25 @@
     function checkReady() {
         const data = getData();
         genBtn.disabled = !Object.values(data).every(s=>s.image);
+    }
+
+    function clearSlotByInput(inputId) {
+        const all = [d3, d3b, d4, d2];
+        for (const data of all) {
+            for (const key of Object.keys(data)) {
+                const s = data[key];
+                if (s.inputId === inputId) {
+                    s.image = null;
+                    s.hasImage = false;
+                    s.previewImg.src = '';
+                    s.previewImg.style.display = 'none';
+                    const inp = document.getElementById(inputId);
+                    if (inp) inp.value = '';
+                    checkReady();
+                    return;
+                }
+            }
+        }
     }
 
     function drawImgStretch(ctx, img, ox, oy, tw, th) {
@@ -953,10 +1133,7 @@
         canvasWrap.classList.add('visible');
         dlBtn.disabled = false;
         addTextBtn.disabled = false;
-
-        // пересчитать размеры свободных надписей под актуальную ширину
         freeTexts.forEach(applyFreeTextSize);
-
         canvasWrap.scrollIntoView({behavior:'smooth', block:'start'});
     };
 
@@ -969,10 +1146,7 @@
         const ctx = fc.getContext('2d');
         ctx.fillStyle='#1a1a26'; ctx.fillRect(0,0,fc.width,fc.height);
         ctx.drawImage(canvas,0,0);
-
-        // ✅ Свободные надписи поверх коллажа
         drawFreeTextsOnCanvas(ctx, CW, CH, 0, 0);
-
         if(txt){
             ctx.fillStyle='#1e1e2e'; ctx.fillRect(CW,0,TEXTW,CH);
             ctx.fillStyle='white'; ctx.font='36px Roboto';
@@ -989,7 +1163,7 @@
     document.getElementById('clearTextBtn').onclick = ()=> textarea.value='';
 
     // ======================================================
-    //         ПРОИЗВОЛЬНЫЕ НАДПИСИ ПОВЕРХ КОЛЛАЖА
+    //         СВОБОДНЫЕ НАДПИСИ (основной коллаж)
     // ======================================================
 
     function applyFreeTextSize(f) {
@@ -1002,29 +1176,19 @@
     function addFreeText(fontRel, color) {
         const el = document.createElement('div');
         el.className = 'free-text';
-        // ✅ Пустое поле + плейсхолдер вместо слова "Текст"
         el.innerHTML = `
             <span class="ft-handle" title="Перетащить">⋮⋮</span>
             <span class="ft-content is-empty" contenteditable="true" spellcheck="false" data-placeholder="Текст"></span>
             <button class="ft-del" title="Удалить">✕</button>
         `;
         el.style.color = color;
-
-        // стартовая позиция: немного разнесены
         const spread = (freeTexts.length * 4) % 30;
         const rx = 0.25 + spread / 100;
         const ry = 0.25 + spread / 100;
         el.style.left = (rx * 100) + '%';
         el.style.top = (ry * 100) + '%';
 
-        const f = {
-            el,
-            text: '',
-            relX: rx,
-            relY: ry,
-            fontRel,
-            color
-        };
+        const f = { el, text: '', relX: rx, relY: ry, fontRel, color };
         freeTexts.push(f);
         freeTextLayer.appendChild(el);
         applyFreeTextSize(f);
@@ -1037,19 +1201,16 @@
             f.text = content.innerText;
             content.classList.toggle('is-empty', !content.innerText.trim());
         });
-
         content.addEventListener('paste', e => {
             e.preventDefault();
             const text = (e.clipboardData || window.clipboardData).getData('text/plain');
             document.execCommand('insertText', false, text);
         });
-
         content.addEventListener('focus', () => {
             activeFreeText = f;
             document.getElementById('ftSize').value = (f.fontRel * 100).toFixed(1);
             document.getElementById('ftColor').value = f.color;
         });
-
         del.addEventListener('click', e => {
             e.stopPropagation();
             if (activeFreeText === f) activeFreeText = null;
@@ -1057,7 +1218,6 @@
             if (idx >= 0) freeTexts.splice(idx, 1);
             el.remove();
         });
-
         handle.addEventListener('mousedown', e => {
             e.preventDefault();
             e.stopPropagation();
@@ -1065,7 +1225,6 @@
             const er = el.getBoundingClientRect();
             const offX = e.clientX - er.left;
             const offY = e.clientY - er.top;
-
             function onMove(ev) {
                 const x = ev.clientX - lr.left - offX;
                 const y = ev.clientY - lr.top - offY;
@@ -1073,8 +1232,7 @@
                 let nry = y / lr.height;
                 nrx = Math.max(0, Math.min(1, nrx));
                 nry = Math.max(0, Math.min(1, nry));
-                f.relX = nrx;
-                f.relY = nry;
+                f.relX = nrx; f.relY = nry;
                 el.style.left = (nrx * 100) + '%';
                 el.style.top = (nry * 100) + '%';
             }
@@ -1085,7 +1243,6 @@
             window.addEventListener('mousemove', onMove);
             window.addEventListener('mouseup', onUp);
         });
-
         content.focus();
     }
 
@@ -1102,7 +1259,6 @@
             applyFreeTextSize(activeFreeText);
         }
     });
-
     document.getElementById('ftColor').addEventListener('input', () => {
         if (activeFreeText) {
             activeFreeText.color = document.getElementById('ftColor').value;
@@ -1116,20 +1272,17 @@
         if (!lr.width || !lr.height) return;
         const scaleX = targetW / lr.width;
         const scaleY = targetH / lr.height;
-
         freeTexts.forEach(f => {
             const text = f.text || '';
-            if (!text.trim()) return; // пустые/плейсхолдер не рисуем
+            if (!text.trim()) return;
             const contentEl = f.el.querySelector('.ft-content');
             const cr = contentEl.getBoundingClientRect();
             const fontPxCss = parseFloat(getComputedStyle(contentEl).fontSize) || 16;
             const fontPx = fontPxCss * scaleX;
             const x = offsetX + (cr.left - lr.left) * scaleX;
             const y = offsetY + (cr.top - lr.top) * scaleY;
-
             const lines = text.split('\n');
             const lineH = fontPx * 1.15;
-
             ctx.save();
             ctx.font = `bold ${fontPx}px Montserrat, sans-serif`;
             ctx.textBaseline = 'top';
@@ -1138,7 +1291,6 @@
             ctx.lineWidth = Math.max(4, fontPx / 12);
             ctx.shadowColor = 'rgba(0,0,0,0.7)';
             ctx.shadowBlur = Math.max(4, fontPx / 8);
-
             lines.forEach((line, i) => {
                 ctx.strokeText(line, x, y + i * lineH);
                 ctx.fillText(line, x, y + i * lineH);
@@ -1147,13 +1299,8 @@
         });
     }
 
-    // пересчёт размеров при ресайзе
-    window.addEventListener('resize', () => {
-        freeTexts.forEach(applyFreeTextSize);
-    });
-
     // ======================================================
-    //                 ОБЪЕДИНЕНИЕ КОЛЛАЖЕЙ
+    //         ОБЪЕДИНЕНИЕ КОЛЛАЖЕЙ
     // ======================================================
 
     let img1=null, img2=null, combineName='';
@@ -1161,6 +1308,276 @@
     const p1=document.getElementById('prevC1'), p2=document.getElementById('prevC2');
     const combBtn=document.getElementById('combineBtn'), dlComb=document.getElementById('dlCombinedBtn');
     const combCanvas=document.getElementById('combinedCollageCanvas');
+    const combineInfo=document.getElementById('combineInfo');
+    const combineCanvasWrap=document.getElementById('combineCanvasWrap');
+    const combineFreeTextLayer=document.getElementById('combineFreeTextLayer');
+    const combineAddTextBtn=document.getElementById('combineAddTextBtn');
+
+    const combineFreeTexts = [];
+    let combineActiveFreeText = null;
+    const combineLabels = { exit: null, work: null };
+
+    const sizeModeFullBtn = document.getElementById('sizeModeFullBtn');
+    const sizeModeLimitedBtn = document.getElementById('sizeModeLimitedBtn');
+    const combineMaxInput = document.getElementById('combineMax');
+    let sizeMode = 'full';
+
+    function setSizeMode(m) {
+        sizeMode = m;
+        sizeModeFullBtn.classList.toggle('active', m === 'full');
+        sizeModeLimitedBtn.classList.toggle('active', m === 'limited');
+        combineMaxInput.disabled = (m === 'full');
+        if (img1 && img2 && combineCanvasWrap.classList.contains('visible')) drawCombined();
+    }
+    sizeModeFullBtn.addEventListener('click', () => setSizeMode('full'));
+    sizeModeLimitedBtn.addEventListener('click', () => setSizeMode('limited'));
+
+    function applyCombineFreeTextSize(f) {
+        const content = f.el.querySelector('.ft-content');
+        const w = combineFreeTextLayer.clientWidth;
+        if (!w) return;
+        content.style.fontSize = (f.fontRel * w) + 'px';
+    }
+
+    function addCombineFreeText(fontRel, color) {
+        const el = document.createElement('div');
+        el.className = 'free-text';
+        el.innerHTML = `
+            <span class="ft-handle" title="Перетащить">⋮⋮</span>
+            <span class="ft-content is-empty" contenteditable="true" spellcheck="false" data-placeholder="Текст"></span>
+            <button class="ft-del" title="Удалить">✕</button>
+        `;
+        el.style.color = color;
+        const spread = (combineFreeTexts.length * 4) % 30;
+        const rx = 0.2 + spread / 100;
+        const ry = 0.2 + spread / 100;
+        el.style.left = (rx * 100) + '%';
+        el.style.top = (ry * 100) + '%';
+
+        const f = { el, text: '', relX: rx, relY: ry, fontRel, color };
+        combineFreeTexts.push(f);
+        combineFreeTextLayer.appendChild(el);
+        applyCombineFreeTextSize(f);
+
+        const content = el.querySelector('.ft-content');
+        const handle = el.querySelector('.ft-handle');
+        const del = el.querySelector('.ft-del');
+
+        content.addEventListener('input', () => {
+            f.text = content.innerText;
+            content.classList.toggle('is-empty', !content.innerText.trim());
+        });
+        content.addEventListener('paste', e => {
+            e.preventDefault();
+            const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+            document.execCommand('insertText', false, text);
+        });
+        content.addEventListener('focus', () => {
+            combineActiveFreeText = f;
+            document.getElementById('combineFtSize').value = (f.fontRel * 100).toFixed(1);
+            document.getElementById('combineFtColor').value = f.color;
+        });
+        del.addEventListener('click', e => {
+            e.stopPropagation();
+            if (combineActiveFreeText === f) combineActiveFreeText = null;
+            const idx = combineFreeTexts.indexOf(f);
+            if (idx >= 0) combineFreeTexts.splice(idx, 1);
+            el.remove();
+        });
+        handle.addEventListener('mousedown', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            const lr = combineFreeTextLayer.getBoundingClientRect();
+            const er = el.getBoundingClientRect();
+            const offX = e.clientX - er.left;
+            const offY = e.clientY - er.top;
+            function onMove(ev) {
+                const x = ev.clientX - lr.left - offX;
+                const y = ev.clientY - lr.top - offY;
+                let nrx = x / lr.width;
+                let nry = y / lr.height;
+                nrx = Math.max(0, Math.min(1, nrx));
+                nry = Math.max(0, Math.min(1, nry));
+                f.relX = nrx; f.relY = nry;
+                el.style.left = (nrx * 100) + '%';
+                el.style.top = (nry * 100) + '%';
+            }
+            function onUp() {
+                window.removeEventListener('mousemove', onMove);
+                window.removeEventListener('mouseup', onUp);
+            }
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+        });
+        content.focus();
+    }
+
+    combineAddTextBtn.onclick = () => {
+        const sizeVal = parseFloat(document.getElementById('combineFtSize').value) || 1;
+        const colorVal = document.getElementById('combineFtColor').value;
+        addCombineFreeText(sizeVal / 100, colorVal);
+    };
+
+    document.getElementById('combineFtSize').addEventListener('input', () => {
+        if (combineActiveFreeText) {
+            const v = parseFloat(document.getElementById('combineFtSize').value) || 1;
+            combineActiveFreeText.fontRel = v / 100;
+            applyCombineFreeTextSize(combineActiveFreeText);
+        }
+    });
+    document.getElementById('combineFtColor').addEventListener('input', () => {
+        if (combineActiveFreeText) {
+            combineActiveFreeText.color = document.getElementById('combineFtColor').value;
+            combineActiveFreeText.el.style.color = combineActiveFreeText.color;
+        }
+    });
+
+    // ✅ Дефолт размера подписи = 1%
+    function createCombineLabel(kind, textInputId, colorInputId, rx, ry) {
+        const el = document.createElement('div');
+        el.className = 'free-text combine-label';
+        el.innerHTML = `
+            <span class="ft-handle" title="Перетащить">⋮⋮</span>
+            <span class="ft-content"></span>
+        `;
+        const text = document.getElementById(textInputId).value;
+        const color = document.getElementById(colorInputId).value;
+        el.style.color = color;
+        el.style.left = (rx * 100) + '%';
+        el.style.top = (ry * 100) + '%';
+        el.querySelector('.ft-content').textContent = text;
+        combineFreeTextLayer.appendChild(el);
+
+        const f = {
+            el, text, relX: rx, relY: ry,
+            fontRel: (parseFloat(document.getElementById('combineLabelSize').value) || 1) / 100,
+            color, kind, isLabel: true
+        };
+        applyCombineFreeTextSize(f);
+
+        el.addEventListener('mousedown', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            const lr = combineFreeTextLayer.getBoundingClientRect();
+            const er = el.getBoundingClientRect();
+            const offX = e.clientX - er.left;
+            const offY = e.clientY - er.top;
+            function onMove(ev) {
+                const x = ev.clientX - lr.left - offX;
+                const y = ev.clientY - lr.top - offY;
+                let nrx = x / lr.width;
+                let nry = y / lr.height;
+                nrx = Math.max(0, Math.min(1, nrx));
+                nry = Math.max(0, Math.min(1, nry));
+                f.relX = nrx; f.relY = nry;
+                el.style.left = (nrx * 100) + '%';
+                el.style.top = (nry * 100) + '%';
+            }
+            function onUp() {
+                window.removeEventListener('mousemove', onMove);
+                window.removeEventListener('mouseup', onUp);
+            }
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+        });
+        return f;
+    }
+
+    function ensureCombineLabels() {
+        if (!combineLabels.exit) {
+            combineLabels.exit = createCombineLabel('exit', 'combineLabel1', 'combineLabelColor1', 0.02, 0.02);
+        }
+        if (!combineLabels.work) {
+            combineLabels.work = createCombineLabel('work', 'combineLabel2', 'combineLabelColor2', 0.52, 0.02);
+        }
+    }
+
+    // ✅ Дефолт размера подписи = 1%
+    function updateCombineLabels() {
+        const sizeVal = (parseFloat(document.getElementById('combineLabelSize').value) || 1) / 100;
+        const show = document.getElementById('combineShowLabels').checked;
+
+        if (combineLabels.exit) {
+            combineLabels.exit.el.style.display = show ? '' : 'none';
+            combineLabels.exit.text = document.getElementById('combineLabel1').value;
+            combineLabels.exit.color = document.getElementById('combineLabelColor1').value;
+            combineLabels.exit.fontRel = sizeVal;
+            combineLabels.exit.el.style.color = combineLabels.exit.color;
+            combineLabels.exit.el.querySelector('.ft-content').textContent = combineLabels.exit.text;
+            applyCombineFreeTextSize(combineLabels.exit);
+        }
+        if (combineLabels.work) {
+            combineLabels.work.el.style.display = show ? '' : 'none';
+            combineLabels.work.text = document.getElementById('combineLabel2').value;
+            combineLabels.work.color = document.getElementById('combineLabelColor2').value;
+            combineLabels.work.fontRel = sizeVal;
+            combineLabels.work.el.style.color = combineLabels.work.color;
+            combineLabels.work.el.querySelector('.ft-content').textContent = combineLabels.work.text;
+            applyCombineFreeTextSize(combineLabels.work);
+        }
+    }
+
+    function drawCombineFreeTextsOnCanvas(ctx, targetW, targetH, offsetX, offsetY) {
+        const all = combineFreeTexts.slice();
+        if (combineLabels.exit && combineLabels.exit.el.style.display !== 'none') all.push(combineLabels.exit);
+        if (combineLabels.work && combineLabels.work.el.style.display !== 'none') all.push(combineLabels.work);
+
+        if (!all.length) return;
+        const lr = combineFreeTextLayer.getBoundingClientRect();
+        if (!lr.width || !lr.height) return;
+        const scaleX = targetW / lr.width;
+        const scaleY = targetH / lr.height;
+
+        all.forEach(f => {
+            const text = f.text || '';
+            if (!text.trim()) return;
+            const contentEl = f.el.querySelector('.ft-content');
+            const cr = contentEl.getBoundingClientRect();
+            const fontPxCss = parseFloat(getComputedStyle(contentEl).fontSize) || 16;
+            const fontPx = fontPxCss * scaleX;
+            const x = offsetX + (cr.left - lr.left) * scaleX;
+            const y = offsetY + (cr.top - lr.top) * scaleY;
+            const lines = text.split('\n');
+            const lineH = fontPx * 1.15;
+
+            ctx.save();
+            if (f.isLabel) {
+                ctx.font = `bold ${fontPx}px Montserrat, sans-serif`;
+                let maxW = 0;
+                lines.forEach(l => { const w = ctx.measureText(l).width; if (w > maxW) maxW = w; });
+                const pad = fontPx * 0.35;
+                const plateW = maxW + pad * 2;
+                const plateH = lines.length * lineH + pad * 1.2;
+                ctx.fillStyle = 'rgba(0,0,0,0.72)';
+                if (typeof ctx.roundRect === 'function') {
+                    ctx.beginPath();
+                    ctx.roundRect(x - pad, y - pad * 0.5, plateW, plateH, pad * 0.5);
+                    ctx.fill();
+                } else {
+                    ctx.fillRect(x - pad, y - pad * 0.5, plateW, plateH);
+                }
+            }
+            ctx.font = `bold ${fontPx}px Montserrat, sans-serif`;
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = f.color;
+            ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+            ctx.lineWidth = Math.max(4, fontPx / 12);
+            ctx.shadowColor = 'rgba(0,0,0,0.7)';
+            ctx.shadowBlur = Math.max(4, fontPx / 8);
+            lines.forEach((line, i) => {
+                ctx.strokeText(line, x, y + i * lineH);
+                ctx.fillText(line, x, y + i * lineH);
+            });
+            ctx.restore();
+        });
+    }
+
+    window.addEventListener('resize', () => {
+        freeTexts.forEach(applyFreeTextSize);
+        combineFreeTexts.forEach(applyCombineFreeTextSize);
+        if (combineLabels.exit) applyCombineFreeTextSize(combineLabels.exit);
+        if (combineLabels.work) applyCombineFreeTextSize(combineLabels.work);
+    });
 
     function loadC(inp, prev, setter, boxId){
         inp.onchange = e=>{
@@ -1174,9 +1591,7 @@
                     prev.src=ev.target.result; 
                     prev.style.display='block'; 
                     const box = prev.parentElement;
-                    if (box) {
-                        setTimeout(() => adjustContainerHeight(box, prev), 100);
-                    }
+                    if (box) setTimeout(() => adjustContainerHeight(box, prev), 100);
                     combBtn.disabled=!(img1&&img2); 
                 };
                 img.src=ev.target.result;
@@ -1187,23 +1602,205 @@
     loadC(c1,p1,i=>{img1=i;},'combineBox1'); 
     loadC(c2,p2,i=>{img2=i;},'combineBox2');
 
-    combBtn.onclick=()=>{
-        if(!img1||!img2) return;
-        combCanvas.width=CW; combCanvas.height=CH*2;
-        const ctx=combCanvas.getContext('2d');
-        ctx.fillStyle='#1a1a26'; ctx.fillRect(0,0,CW,CH*2);
-        
-        ctx.drawImage(img1, 0, 0, CW, CH);
-        ctx.drawImage(img2, 0, CH, CW, CH);
-        
-        combCanvas.style.display='block'; dlComb.disabled=false;
-    };
-    dlComb.onclick=()=>{
-        if(combCanvas.style.display==='none') return;
-        const a=document.createElement('a');
+    function getMainCollageImage() {
+        if (!canvasWrap.classList.contains('visible')) return Promise.resolve(null);
+        const temp = document.createElement('canvas');
+        temp.width = CW;
+        temp.height = CH;
+        const tctx = temp.getContext('2d');
+        tctx.drawImage(canvas, 0, 0);
+        drawFreeTextsOnCanvas(tctx, CW, CH, 0, 0);
+        return new Promise(resolve => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.src = temp.toDataURL('image/png');
+        });
+    }
+
+    document.querySelectorAll('.use-main-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const target = parseInt(btn.dataset.target, 10);
+            const img = await getMainCollageImage();
+            if (!img) {
+                alert('Сначала создайте коллаж (нажмите «✨ Создать коллаж»).');
+                return;
+            }
+            if (target === 1) {
+                img1 = img;
+                p1.src = img.src;
+                p1.style.display = 'block';
+                setTimeout(() => adjustContainerHeight(p1.parentElement, p1), 50);
+            } else {
+                img2 = img;
+                p2.src = img.src;
+                p2.style.display = 'block';
+                setTimeout(() => adjustContainerHeight(p2.parentElement, p2), 50);
+            }
+            combBtn.disabled = !(img1 && img2);
+        });
+    });
+
+    document.querySelectorAll('.clear-img-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (btn.dataset.combine) {
+                const t = btn.dataset.combine;
+                if (t === '1') { img1 = null; p1.src = ''; p1.style.display = 'none'; c1.value = ''; }
+                else { img2 = null; p2.src = ''; p2.style.display = 'none'; c2.value = ''; }
+                combBtn.disabled = !(img1 && img2);
+                dlComb.disabled = true;
+                combineCanvasWrap.classList.remove('visible');
+                combineInfo.textContent = '';
+                combineInfo.style.color = '#aaa';
+                combineAddTextBtn.disabled = true;
+                return;
+            }
+            if (btn.dataset.input) {
+                clearSlotByInput(btn.dataset.input);
+            }
+        });
+    });
+
+    function drawCombined() {
+        if (!img1 || !img2) return;
+
+        const dir = document.querySelector('input[name="combineDir"]:checked').value;
+        const gap = Math.max(0, parseInt(document.getElementById('combineGap').value, 10) || 0);
+        const bg = document.getElementById('combineBg').value;
+
+        const maxSize = (sizeMode === 'limited')
+            ? Math.max(0, parseInt(combineMaxInput.value, 10) || 0)
+            : 0;
+
+        const w1 = img1.naturalWidth, h1 = img1.naturalHeight;
+        const w2 = img2.naturalWidth, h2 = img2.naturalHeight;
+
+        let cw, ch, x1, y1, w1s, h1s, x2, y2, w2s, h2s;
+
+        if (dir === 'vertical') {
+            const commonW = Math.max(w1, w2);
+            w1s = commonW;
+            h1s = Math.round(h1 * (commonW / w1));
+            w2s = commonW;
+            h2s = Math.round(h2 * (commonW / w2));
+            cw = commonW;
+            ch = h1s + h2s + gap;
+            x1 = 0; y1 = 0;
+            x2 = 0; y2 = h1s + gap;
+        } else {
+            const commonH = Math.max(h1, h2);
+            h1s = commonH;
+            w1s = Math.round(w1 * (commonH / h1));
+            h2s = commonH;
+            w2s = Math.round(w2 * (commonH / h2));
+            ch = commonH;
+            cw = w1s + w2s + gap;
+            x1 = 0; y1 = 0;
+            x2 = w1s + gap; y2 = 0;
+        }
+
+        let scaleReason = '';
+        let scaleFactor = 1;
+        if (maxSize > 0 && Math.max(cw, ch) > maxSize) {
+            scaleFactor = maxSize / Math.max(cw, ch);
+            cw = Math.round(cw * scaleFactor);
+            ch = Math.round(ch * scaleFactor);
+            x1 = Math.round(x1 * scaleFactor);
+            y1 = Math.round(y1 * scaleFactor);
+            x2 = Math.round(x2 * scaleFactor);
+            y2 = Math.round(y2 * scaleFactor);
+            w1s = Math.round(w1s * scaleFactor);
+            h1s = Math.round(h1s * scaleFactor);
+            w2s = Math.round(w2s * scaleFactor);
+            h2s = Math.round(h2s * scaleFactor);
+            scaleReason = `уменьшено до ${Math.round(scaleFactor * 100)}% (лимит ${maxSize} px)`;
+        }
+
+        combCanvas.width = cw;
+        combCanvas.height = ch;
+        const ctx = combCanvas.getContext('2d');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(img1, x1, y1, w1s, h1s);
+        ctx.drawImage(img2, x2, y2, w2s, h2s);
+
+        combineCanvasWrap.classList.add('visible');
+        dlComb.disabled = false;
+        combineAddTextBtn.disabled = false;
+
+        ensureCombineLabels();
+        updateCombineLabels();
+        combineFreeTexts.forEach(applyCombineFreeTextSize);
+
+        const up1 = w1s / w1;
+        const up2 = w2s / w2;
+        const upscaleWarnings = [];
+        if (up1 > 1.001) upscaleWarnings.push(`1-й растянут ×${up1.toFixed(2)}`);
+        if (up2 > 1.001) upscaleWarnings.push(`2-й растянут ×${up2.toFixed(2)}`);
+
+        let info = `Результат: ${cw} × ${ch} px · ${dir === 'vertical' ? 'вертикально' : 'горизонтально'}`;
+
+        let color = '#aaa';
+        if (sizeMode === 'full') {
+            info += ' · ✓ полный размер (пиксель в пиксель)';
+            color = '#22c55e';
+        } else if (scaleReason) {
+            info += ` · ⚠️ ${scaleReason}`;
+            color = '#f59e0b';
+        } else {
+            info += ` · в пределах лимита ${maxSize} px`;
+        }
+        if (upscaleWarnings.length) {
+            info += ` · ⚠️ ${upscaleWarnings.join(', ')} — потеря чёткости`;
+            color = '#f59e0b';
+        }
+        combineInfo.textContent = info;
+        combineInfo.style.color = color;
+    }
+
+    combBtn.onclick = drawCombined;
+
+    dlComb.onclick = () => {
+        if (!combineCanvasWrap.classList.contains('visible')) return;
+        const temp = document.createElement('canvas');
+        temp.width = combCanvas.width;
+        temp.height = combCanvas.height;
+        const tctx = temp.getContext('2d');
+        tctx.drawImage(combCanvas, 0, 0);
+        drawCombineFreeTextsOnCanvas(tctx, combCanvas.width, combCanvas.height, 0, 0);
+        const a = document.createElement('a');
         a.download = combineName ? combineName+'-combined.png' : 'combined.png';
-        a.href=combCanvas.toDataURL('image/png'); a.click();
+        a.href = temp.toDataURL('image/png');
+        a.click();
     };
+
+    document.querySelectorAll('input[name="combineDir"]').forEach(el => {
+        el.addEventListener('change', () => {
+            if (img1 && img2 && combineCanvasWrap.classList.contains('visible')) drawCombined();
+        });
+    });
+    ['combineGap','combineBg'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', () => {
+            if (img1 && img2 && combineCanvasWrap.classList.contains('visible')) drawCombined();
+        });
+        el.addEventListener('change', () => {
+            if (img1 && img2 && combineCanvasWrap.classList.contains('visible')) drawCombined();
+        });
+    });
+    combineMaxInput.addEventListener('input', () => {
+        if (sizeMode === 'limited' && img1 && img2 && combineCanvasWrap.classList.contains('visible')) drawCombined();
+    });
+    combineMaxInput.addEventListener('change', () => {
+        if (sizeMode === 'limited' && img1 && img2 && combineCanvasWrap.classList.contains('visible')) drawCombined();
+    });
+
+    ['combineLabel1','combineLabel2','combineLabelColor1','combineLabelColor2','combineLabelSize','combineShowLabels'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', updateCombineLabels);
+        el.addEventListener('change', updateCombineLabels);
+    });
 })();
 </script>
 </body>
