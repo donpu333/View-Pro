@@ -6546,7 +6546,7 @@ class AlertLineManager {
                         existing.alert.timeframeVisibility = { ...defaultVisibility, ...(rec.data.timeframeVisibility || {}) };
                         existing.alert.triggered = rec.data.triggered || false;
                         existing.alert.triggerCount = rec.data.triggerCount || 0;
-                        existing.alert.repeatCount = rec.data.repeatCount ?? 5;
+                        existing.alert.repeatCount = rec.data.repeatCount ?? 2;
                         existing.alert.repeatInterval = rec.data.repeatInterval ?? 1;
                         existing.alert.lastTriggerTime = rec.data.lastTriggerTime || null;
                         existing.alert.active = rec.data.active || false;
@@ -6581,7 +6581,7 @@ class AlertLineManager {
                     alert.timeframeVisibility = { ...defaultVisibility, ...(rec.data.timeframeVisibility || {}) };
                     alert.triggered = rec.data.triggered || false;
                     alert.triggerCount = rec.data.triggerCount || 0;
-                    alert.repeatCount = rec.data.repeatCount ?? 5;
+                    alert.repeatCount = rec.data.repeatCount ?? 2;
                     alert.repeatInterval = rec.data.repeatInterval ?? 1;
                     alert.lastTriggerTime = rec.data.lastTriggerTime || null;
                     alert.active = rec.data.active || false;
@@ -6694,7 +6694,7 @@ class AlertLineManager {
             exchange: exchange,
             marketType: this._chartManager.currentMarketType || 'futures',
             timeframeVisibility: timeframeVisibility,
-            repeatCount: options.repeatCount ?? 5,
+            repeatCount: options.repeatCount ?? 2,
             repeatInterval: options.repeatInterval ?? 1,
             triggerCount: options.triggerCount || 0,
             lastTriggerTime: options.lastTriggerTime || null,
@@ -11650,21 +11650,30 @@ document.addEventListener('keydown', (e) => {
 }); // ✅ Закрывающая скобка для keydown
 
 // 2. ОБРАБОТЧИК МЫШИ (Средняя кнопка / Колесико для Линейки)
-// ✅ ИСПРАВЛЕНО: Теперь этот блок находится ОТДЕЛЬНО и регистрируется сразу при загрузке страницы
 document.addEventListener('mousedown', function(e) {
-    // Проверяем, что нажата средняя кнопка мыши (колесико)
     if (e.button === 1) {
-        e.preventDefault(); // ✅ Обязательно: отключаем стандартный авто-скролл страницы колесиком
-        
+        e.preventDefault();
         if (window.rulerLineManager) {
-            const ns = !window.rulerLineManager._isDrawingMode;
-            window.rulerLineManager.setDrawingMode(ns);
-            
+            const mgr = window.rulerLineManager;
+            const ns = !mgr._isDrawingMode;
+            mgr.setDrawingMode(ns);
+
+            // ✅ НОВОЕ: если режим только что ВКЛЮЧИЛИ — сразу ставим первую точку
+            // под курсором и начинаем тянуть линейку без дополнительного клика.
+            if (ns) {
+                const container = mgr._chartManager.chartContainer;
+                const rect = container.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                if (typeof mgr._startDrawing === 'function') {
+                    mgr._startDrawing(x, y);
+                }
+            }
+
             if (window.rayManager && ns) window.rayManager.setDrawingMode(false);
             if (window.trendLineManager && ns) window.trendLineManager.setDrawingMode(false);
             if (window.alertLineManager && ns) window.alertLineManager.setDrawingMode(false);
             if (window.textManager && ns) window.textManager.setDrawingMode(false);
-            
             const btn = document.getElementById('toolRuler');
             if (btn) btn.style.background = ns ? '#4A90E2' : '';
         }
