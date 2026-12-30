@@ -208,12 +208,126 @@
             margin-top: 10px;
         }
 
-        #collageCanvas, #combinedCollageCanvas {
+        /* === Обёртка канваса с overlay-текстом === */
+        .canvas-wrap {
+            position: relative;
             width: 100%;
             display: none;
             border-radius: 10px;
+            overflow: hidden;
         }
-        #combinedCollageCanvas { margin-top: 15px; }
+        .canvas-wrap.visible { display: block; }
+        #collageCanvas {
+            width: 100%;
+            display: block;
+            border-radius: 10px;
+        }
+        #combinedCollageCanvas {
+            width: 100%;
+            display: none;
+            border-radius: 10px;
+            margin-top: 15px;
+        }
+
+        .free-text-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+        }
+        .free-text {
+            position: absolute;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            color: #fff;
+            font-weight: bold;
+            font-family: 'Montserrat', sans-serif;
+            text-shadow: 2px 2px 6px black;
+            white-space: pre;
+            line-height: 1.15;
+            padding: 2px 4px;
+            border-radius: 4px;
+            pointer-events: auto;
+            user-select: none;
+        }
+        .free-text:hover {
+            background: rgba(67,97,238,0.15);
+        }
+        .free-text:focus-within {
+            background: rgba(67,97,238,0.28);
+            box-shadow: 0 0 0 1px #4361ee;
+        }
+        .ft-handle {
+            cursor: move;
+            opacity: 0.45;
+            font-size: 0.9em;
+            line-height: 1;
+            padding: 0 2px;
+            user-select: none;
+        }
+        .free-text:hover .ft-handle { opacity: 1; }
+        .ft-content {
+            outline: none;
+            cursor: text;
+            user-select: text;
+            padding: 0 2px;
+            min-width: 20px;
+            white-space: pre-wrap;
+            word-break: break-word;
+            display: inline-block;
+        }
+        .ft-del {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            width: 18px; height: 18px;
+            border-radius: 50%;
+            background: #c0392b;
+            color: #fff;
+            border: none;
+            font-size: 11px;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0;
+        }
+        .free-text:hover .ft-del,
+        .free-text:focus-within .ft-del { display: inline-flex; }
+
+        /* Тулбар для текста */
+        .free-text-toolbar {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin: 0 0 15px;
+            background: #1a1a26;
+            border: 1px solid #2a2a3a;
+            border-radius: 12px;
+            padding: 10px 15px;
+        }
+        .free-text-toolbar label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: #bbb;
+            font-size: 0.9rem;
+        }
+        .free-text-toolbar input[type="number"] {
+            width: 70px;
+            background: #2a2a35;
+            color: #fff;
+            border: 1px solid #444;
+            padding: 6px 8px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+        .free-text-toolbar input[type="color"] {
+            width: 44px; height: 32px;
+            border: none; background: transparent;
+            cursor: pointer; padding: 0;
+        }
 
         .combine-collage-section {
             margin-top: 25px;
@@ -243,11 +357,13 @@
     </header>
 
     <div class="collage-mode-selector">
-        <button id="threeModeBtn" class="mode-btn active">3 фото</button>
+        <button id="threeModeBtn" class="mode-btn active">3 фото (1D/1H/5M)</button>
+        <button id="three2ModeBtn" class="mode-btn">3 фото (1ч/5м/1м)</button>
         <button id="fourModeBtn" class="mode-btn">4 фото</button>
         <button id="twoModeBtn" class="mode-btn">2 фото</button>
     </div>
 
+    <!-- ================= 3 фото: 1D / 1H / 5M ================= -->
     <div id="threeLayout" class="collage-layout">
         <div class="upload-top" id="uploadTop3">
             <div class="upload-box">
@@ -306,6 +422,69 @@
         </div>
     </div>
 
+    <!-- ================= 3 фото: 1ч / 5м / 1м ================= -->
+    <div id="threeLayout2" class="collage-layout" style="display:none">
+        <div class="upload-top" id="uploadTop3b">
+            <div class="upload-box">
+                <h3>Верхнее левое</h3>
+                <input type="file" id="imgTL2" class="collage-file-input" accept="image/*">
+                <select id="selTL2" class="tf-select">
+                    <option value="1ч" selected>1ч</option>
+                    <option value="15м">15м</option>
+                    <option value="5м">5м</option>
+                    <option value="1м">1м</option>
+                    <option value="1D">1D</option>
+                    <option value="1H">1H</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container" id="prevCTL2">
+                    <img id="prevTL2" class="preview-img">
+                    <div id="txtTL2" class="draggable-text">1ч</div>
+                </div>
+            </div>
+            <div class="upload-box">
+                <h3>Верхнее правое</h3>
+                <input type="file" id="imgTR2" class="collage-file-input" accept="image/*">
+                <select id="selTR2" class="tf-select">
+                    <option value="5м" selected>5м</option>
+                    <option value="15м">15м</option>
+                    <option value="1м">1м</option>
+                    <option value="1ч">1ч</option>
+                    <option value="1D">1D</option>
+                    <option value="1H">1H</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container" id="prevCTR2">
+                    <img id="prevTR2" class="preview-img">
+                    <div id="txtTR2" class="draggable-text">5м</div>
+                </div>
+            </div>
+        </div>
+        <div class="upload-bottom" id="uploadBottom3b">
+            <div class="upload-box">
+                <h3>Нижнее</h3>
+                <input type="file" id="imgBT2" class="collage-file-input" accept="image/*">
+                <select id="selBT2" class="tf-select">
+                    <option value="1м" selected>1м</option>
+                    <option value="5м">5м</option>
+                    <option value="15м">15м</option>
+                    <option value="1ч">1ч</option>
+                    <option value="1D">1D</option>
+                    <option value="1H">1H</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container" id="prevCBT2">
+                    <img id="prevBT2" class="preview-img">
+                    <div id="txtBT2" class="draggable-text">1м</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 4 фото ================= -->
     <div id="fourLayout" class="collage-layout" style="display:none">
         <div class="four-images-layout" id="fourLayout4">
             <div class="upload-box">
@@ -379,6 +558,7 @@
         </div>
     </div>
 
+    <!-- ================= 2 фото ================= -->
     <div id="twoLayout" class="collage-layout" style="display:none">
         <div class="two-images-layout" id="twoLayout2">
             <div class="upload-box">
@@ -423,11 +603,28 @@
         <button id="dlBtn" class="collage-btn" disabled>💾 Скачать PNG</button>
     </div>
 
+    <!-- Тулбар для добавления произвольного текста поверх коллажа -->
+    <div class="free-text-toolbar">
+        <button id="addTextBtn" class="collage-btn" disabled>➕ Добавить текст</button>
+        <label>Размер:
+            <input type="number" id="ftSize" value="1" min="0.5" max="20" step="0.5"> %
+            <span style="color:#666; font-size:0.8em;">(от ширины холста)</span>
+        </label>
+        <label>Цвет:
+            <input type="color" id="ftColor" value="#ffffff">
+        </label>
+    </div>
+
     <div class="collage-result">
         <div class="collage-with-text">
-            <div class="collage-column"><canvas id="collageCanvas"></canvas></div>
+            <div class="collage-column">
+                <div class="canvas-wrap" id="canvasWrap">
+                    <canvas id="collageCanvas"></canvas>
+                    <div class="free-text-layer" id="freeTextLayer"></div>
+                </div>
+            </div>
             <div class="text-column">
-                <textarea id="collageText" placeholder="Введите текст..."></textarea>
+                <textarea id="collageText" placeholder="Введите текст... (добавится столбцом справа при скачивании)"></textarea>
                 <button id="clearTextBtn" class="clear-text-btn">🗑️ Очистить</button>
             </div>
         </div>
@@ -465,31 +662,44 @@
     let mode = 'three';
     let baseName = '';
 
-    const btn3 = document.getElementById('threeModeBtn');
-    const btn4 = document.getElementById('fourModeBtn');
-    const btn2 = document.getElementById('twoModeBtn');
-    const lay3 = document.getElementById('threeLayout');
-    const lay4 = document.getElementById('fourLayout');
-    const lay2 = document.getElementById('twoLayout');
+    const btn3  = document.getElementById('threeModeBtn');
+    const btn3b = document.getElementById('three2ModeBtn');
+    const btn4  = document.getElementById('fourModeBtn');
+    const btn2  = document.getElementById('twoModeBtn');
+    const lay3  = document.getElementById('threeLayout');
+    const lay3b = document.getElementById('threeLayout2');
+    const lay4  = document.getElementById('fourLayout');
+    const lay2  = document.getElementById('twoLayout');
     const genBtn = document.getElementById('genBtn');
     const dlBtn = document.getElementById('dlBtn');
+    const addTextBtn = document.getElementById('addTextBtn');
     const canvas = document.getElementById('collageCanvas');
+    const canvasWrap = document.getElementById('canvasWrap');
+    const freeTextLayer = document.getElementById('freeTextLayer');
     const textarea = document.getElementById('collageText');
+
+    // === Свободные надписи ===
+    const freeTexts = [];
+    let activeFreeText = null;
 
     function setMode(m) {
         mode = m;
         btn3.classList.toggle('active', m==='three');
+        btn3b.classList.toggle('active', m==='three2');
         btn4.classList.toggle('active', m==='four');
         btn2.classList.toggle('active', m==='two');
-        lay3.style.display = m==='three' ? 'flex' : 'none';
-        lay4.style.display = m==='four' ? 'flex' : 'none';
-        lay2.style.display = m==='two' ? 'flex' : 'none';
+        lay3.style.display  = m==='three'  ? 'flex' : 'none';
+        lay3b.style.display = m==='three2' ? 'flex' : 'none';
+        lay4.style.display  = m==='four'   ? 'flex' : 'none';
+        lay2.style.display  = m==='two'    ? 'flex' : 'none';
         genBtn.disabled = true;
         dlBtn.disabled = true;
+        addTextBtn.disabled = true;
     }
-    btn3.onclick = ()=>setMode('three');
-    btn4.onclick = ()=>setMode('four');
-    btn2.onclick = ()=>setMode('two');
+    btn3.onclick  = ()=>setMode('three');
+    btn3b.onclick = ()=>setMode('three2');
+    btn4.onclick  = ()=>setMode('four');
+    btn2.onclick  = ()=>setMode('two');
 
     function slot(txtId, prevId, selId, def) {
         const el = document.getElementById(txtId);
@@ -499,8 +709,8 @@
             previewImg: document.getElementById(prevId),
             select: document.getElementById(selId),
             image: null,
-            relX: 0.1,  
-            relY: 0.1,  
+            relX: 0.1,
+            relY: 0.1,
             cW:0, cH:0, iW:0, iH:0,
             scale: 1,
             displayW: 0,
@@ -516,6 +726,11 @@
         tr: slot('txtTR','prevTR','selTR','1H'),
         bt: slot('txtBT','prevBT','selBT','5M')
     };
+    const d3b = {
+        tl: slot('txtTL2','prevTL2','selTL2','1ч'),
+        tr: slot('txtTR2','prevTR2','selTR2','5м'),
+        bt: slot('txtBT2','prevBT2','selBT2','1м')
+    };
     const d4 = {
         tl: slot('txt4TL','prev4TL','sel4TL','1ч'),
         tr: slot('txt4TR','prev4TR','sel4TR','15м'),
@@ -528,8 +743,9 @@
     };
 
     function getData() {
-        if (mode==='three') return d3;
-        if (mode==='four') return d4;
+        if (mode==='three')  return d3;
+        if (mode==='three2') return d3b;
+        if (mode==='four')   return d4;
         return d2;
     }
 
@@ -569,11 +785,11 @@
             window.addEventListener('mouseup', ()=>{ drag=false; });
         });
     }
-    initDrag(d3); initDrag(d4); initDrag(d2);
+    initDrag(d3); initDrag(d3b); initDrag(d4); initDrag(d2);
 
     function bindSelects(data) {
         Object.values(data).forEach(s=>{
-            s.select.onchange = ()=> { 
+            s.select.onchange = ()=> {
                 s.textEl.textContent = s.select.value;
                 if (s.hasImage) {
                     updateTextPosition(s);
@@ -582,7 +798,7 @@
             s.textEl.textContent = s.select.value;
         });
     }
-    bindSelects(d3); bindSelects(d4); bindSelects(d2);
+    bindSelects(d3); bindSelects(d3b); bindSelects(d4); bindSelects(d2);
 
     function adjustContainerHeight(containerElement, imageElement) {
         if (!imageElement || imageElement.style.display !== 'block') return;
@@ -610,7 +826,6 @@
                     data[key].previewImg.src = ev.target.result;
                     data[key].previewImg.style.display = 'block';
                     
-                    // ✅ Превью-контейнер = родитель img, а не вся строка/сетка
                     const container = data[key].previewImg.parentElement;
                     if (container) {
                         setTimeout(() => {
@@ -634,6 +849,9 @@
     bindUpload('imgTL','tl',d3,'uploadTop3'); 
     bindUpload('imgTR','tr',d3,'uploadTop3'); 
     bindUpload('imgBT','bt',d3,'uploadBottom3');
+    bindUpload('imgTL2','tl',d3b,'uploadTop3b'); 
+    bindUpload('imgTR2','tr',d3b,'uploadTop3b'); 
+    bindUpload('imgBT2','bt',d3b,'uploadBottom3b');
     bindUpload('img4TL','tl',d4,'fourLayout4'); 
     bindUpload('img4TR','tr',d4,'fourLayout4'); 
     bindUpload('img4BL','bl',d4,'fourLayout4'); 
@@ -671,12 +889,10 @@
         genBtn.disabled = !Object.values(data).every(s=>s.image);
     }
 
-    // ✅ Растягиваем фото на всю ячейку (без пустых полей)
     function drawImgStretch(ctx, img, ox, oy, tw, th) {
         ctx.drawImage(img, ox, oy, tw, th);
     }
 
-    // ✅ Текст позиционируем прямо относительно ячейки (фото её полностью заполняет)
     function drawTxt(ctx, s, text, ox, oy, tw, th) {
         const tx = ox + s.relX * tw;
         const ty = oy + s.relY * th;
@@ -695,6 +911,16 @@
         Object.values(data).forEach(s => updateSlotMetrics(s));
     }
 
+    function drawThree(ctx, data) {
+        const w2 = CW/2;
+        drawImgStretch(ctx, data.tl.image, 0, 0, w2, TOPH);
+        drawTxt(ctx, data.tl, data.tl.textEl.textContent, 0, 0, w2, TOPH);
+        drawImgStretch(ctx, data.tr.image, w2, 0, w2, TOPH);
+        drawTxt(ctx, data.tr, data.tr.textEl.textContent, w2, 0, w2, TOPH);
+        drawImgStretch(ctx, data.bt.image, 0, TOPH, CW, BOTH);
+        drawTxt(ctx, data.bt, data.bt.textEl.textContent, 0, TOPH, CW, BOTH);
+    }
+
     genBtn.onclick = ()=>{
         const data = getData();
         updateSizes(data);
@@ -703,13 +929,9 @@
         ctx.fillStyle='#1a1a26'; ctx.fillRect(0,0,CW,CH);
 
         if(mode==='three'){
-            const w2=CW/2;
-            drawImgStretch(ctx, d3.tl.image, 0, 0, w2, TOPH);
-            drawTxt(ctx, d3.tl, d3.tl.textEl.textContent, 0, 0, w2, TOPH);
-            drawImgStretch(ctx, d3.tr.image, w2, 0, w2, TOPH);
-            drawTxt(ctx, d3.tr, d3.tr.textEl.textContent, w2, 0, w2, TOPH);
-            drawImgStretch(ctx, d3.bt.image, 0, TOPH, CW, BOTH);
-            drawTxt(ctx, d3.bt, d3.bt.textEl.textContent, 0, TOPH, CW, BOTH);
+            drawThree(ctx, d3);
+        } else if(mode==='three2'){
+            drawThree(ctx, d3b);
         } else if(mode==='four'){
             const hw=CW/2, hh=CH/2;
             drawImgStretch(ctx, d4.tl.image, 0, 0, hw, hh); drawTxt(ctx, d4.tl, d4.tl.textEl.textContent, 0, 0, hw, hh);
@@ -721,13 +943,19 @@
             drawImgStretch(ctx, d2.l.image, 0, 0, CW, hh); drawTxt(ctx, d2.l, d2.l.textEl.textContent, 0, 0, CW, hh);
             drawImgStretch(ctx, d2.r.image, 0, hh, CW, hh); drawTxt(ctx, d2.r, d2.r.textEl.textContent, 0, hh, CW, hh);
         }
-        canvas.style.display='block';
-        dlBtn.disabled=false;
-        canvas.scrollIntoView({behavior:'smooth'});
+
+        canvasWrap.classList.add('visible');
+        dlBtn.disabled = false;
+        addTextBtn.disabled = false;
+
+        // пересчитать размеры свободных надписей под актуальную ширину
+        freeTexts.forEach(applyFreeTextSize);
+
+        canvasWrap.scrollIntoView({behavior:'smooth', block:'start'});
     };
 
     dlBtn.onclick = ()=>{
-        if(canvas.style.display==='none') return;
+        if(!canvasWrap.classList.contains('visible')) return;
         const txt = textarea.value.trim();
         const fc = document.createElement('canvas');
         fc.width = txt ? CW+TEXTW : CW;
@@ -735,6 +963,10 @@
         const ctx = fc.getContext('2d');
         ctx.fillStyle='#1a1a26'; ctx.fillRect(0,0,fc.width,fc.height);
         ctx.drawImage(canvas,0,0);
+
+        // ✅ Свободные надписи поверх коллажа
+        drawFreeTextsOnCanvas(ctx, CW, CH, 0, 0);
+
         if(txt){
             ctx.fillStyle='#1e1e2e'; ctx.fillRect(CW,0,TEXTW,CH);
             ctx.fillStyle='white'; ctx.font='36px Roboto';
@@ -749,6 +981,172 @@
     };
 
     document.getElementById('clearTextBtn').onclick = ()=> textarea.value='';
+
+    // ======================================================
+    //         ПРОИЗВОЛЬНЫЕ НАДПИСИ ПОВЕРХ КОЛЛАЖА
+    // ======================================================
+
+    function applyFreeTextSize(f) {
+        const content = f.el.querySelector('.ft-content');
+        const w = freeTextLayer.clientWidth;
+        if (!w) return;
+        content.style.fontSize = (f.fontRel * w) + 'px';
+    }
+
+    function addFreeText(fontRel, color) {
+        const el = document.createElement('div');
+        el.className = 'free-text';
+        el.innerHTML = `
+            <span class="ft-handle" title="Перетащить">⋮⋮</span>
+            <span class="ft-content" contenteditable="true" spellcheck="false">Текст</span>
+            <button class="ft-del" title="Удалить">✕</button>
+        `;
+        el.style.color = color;
+
+        // стартовая позиция: немного разнесены
+        const spread = (freeTexts.length * 4) % 30;
+        const rx = 0.25 + spread / 100;
+        const ry = 0.25 + spread / 100;
+        el.style.left = (rx * 100) + '%';
+        el.style.top = (ry * 100) + '%';
+
+        const f = {
+            el,
+            text: 'Текст',
+            relX: rx,
+            relY: ry,
+            fontRel,
+            color
+        };
+        freeTexts.push(f);
+        freeTextLayer.appendChild(el);
+        applyFreeTextSize(f);
+
+        const content = el.querySelector('.ft-content');
+        const handle = el.querySelector('.ft-handle');
+        const del = el.querySelector('.ft-del');
+
+        content.addEventListener('input', () => {
+            f.text = content.innerText;
+        });
+
+        content.addEventListener('paste', e => {
+            e.preventDefault();
+            const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+            document.execCommand('insertText', false, text);
+        });
+
+        content.addEventListener('focus', () => {
+            activeFreeText = f;
+            document.getElementById('ftSize').value = (f.fontRel * 100).toFixed(1);
+            document.getElementById('ftColor').value = f.color;
+        });
+
+        del.addEventListener('click', e => {
+            e.stopPropagation();
+            if (activeFreeText === f) activeFreeText = null;
+            const idx = freeTexts.indexOf(f);
+            if (idx >= 0) freeTexts.splice(idx, 1);
+            el.remove();
+        });
+
+        handle.addEventListener('mousedown', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            const lr = freeTextLayer.getBoundingClientRect();
+            const er = el.getBoundingClientRect();
+            const offX = e.clientX - er.left;
+            const offY = e.clientY - er.top;
+
+            function onMove(ev) {
+                const x = ev.clientX - lr.left - offX;
+                const y = ev.clientY - lr.top - offY;
+                let nrx = x / lr.width;
+                let nry = y / lr.height;
+                nrx = Math.max(0, Math.min(1, nrx));
+                nry = Math.max(0, Math.min(1, nry));
+                f.relX = nrx;
+                f.relY = nry;
+                el.style.left = (nrx * 100) + '%';
+                el.style.top = (nry * 100) + '%';
+            }
+            function onUp() {
+                window.removeEventListener('mousemove', onMove);
+                window.removeEventListener('mouseup', onUp);
+            }
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+        });
+
+        content.focus();
+    }
+
+    addTextBtn.onclick = () => {
+        const sizeVal = parseFloat(document.getElementById('ftSize').value) || 1;
+        const colorVal = document.getElementById('ftColor').value;
+        addFreeText(sizeVal / 100, colorVal);
+    };
+
+    document.getElementById('ftSize').addEventListener('input', () => {
+        if (activeFreeText) {
+            const v = parseFloat(document.getElementById('ftSize').value) || 1;
+            activeFreeText.fontRel = v / 100;
+            applyFreeTextSize(activeFreeText);
+        }
+    });
+
+    document.getElementById('ftColor').addEventListener('input', () => {
+        if (activeFreeText) {
+            activeFreeText.color = document.getElementById('ftColor').value;
+            activeFreeText.el.style.color = activeFreeText.color;
+        }
+    });
+
+    function drawFreeTextsOnCanvas(ctx, targetW, targetH, offsetX, offsetY) {
+        if (!freeTexts.length) return;
+        const lr = freeTextLayer.getBoundingClientRect();
+        if (!lr.width || !lr.height) return;
+        const scaleX = targetW / lr.width;
+        const scaleY = targetH / lr.height;
+
+        freeTexts.forEach(f => {
+            const text = f.text || '';
+            if (!text.trim()) return;
+            const contentEl = f.el.querySelector('.ft-content');
+            const cr = contentEl.getBoundingClientRect();
+            const fontPxCss = parseFloat(getComputedStyle(contentEl).fontSize) || 16;
+            const fontPx = fontPxCss * scaleX;
+            const x = offsetX + (cr.left - lr.left) * scaleX;
+            const y = offsetY + (cr.top - lr.top) * scaleY;
+
+            const lines = text.split('\n');
+            const lineH = fontPx * 1.15;
+
+            ctx.save();
+            ctx.font = `bold ${fontPx}px Montserrat, sans-serif`;
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = f.color;
+            ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+            ctx.lineWidth = Math.max(4, fontPx / 12);
+            ctx.shadowColor = 'rgba(0,0,0,0.7)';
+            ctx.shadowBlur = Math.max(4, fontPx / 8);
+
+            lines.forEach((line, i) => {
+                ctx.strokeText(line, x, y + i * lineH);
+                ctx.fillText(line, x, y + i * lineH);
+            });
+            ctx.restore();
+        });
+    }
+
+    // пересчёт размеров при ресайзе
+    window.addEventListener('resize', () => {
+        freeTexts.forEach(applyFreeTextSize);
+    });
+
+    // ======================================================
+    //                 ОБЪЕДИНЕНИЕ КОЛЛАЖЕЙ
+    // ======================================================
 
     let img1=null, img2=null, combineName='';
     const c1=document.getElementById('combine1'), c2=document.getElementById('combine2');
@@ -767,7 +1165,6 @@
                     setter(img); 
                     prev.src=ev.target.result; 
                     prev.style.display='block'; 
-                    // ✅ Превью-контейнер = родитель img
                     const box = prev.parentElement;
                     if (box) {
                         setTimeout(() => adjustContainerHeight(box, prev), 100);
@@ -788,7 +1185,6 @@
         const ctx=combCanvas.getContext('2d');
         ctx.fillStyle='#1a1a26'; ctx.fillRect(0,0,CW,CH*2);
         
-        // ✅ Растягиваем оба коллажа на всю ячейку
         ctx.drawImage(img1, 0, 0, CW, CH);
         ctx.drawImage(img2, 0, CH, CW, CH);
         
