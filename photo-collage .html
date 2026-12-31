@@ -1768,7 +1768,7 @@
         tctx.drawImage(combCanvas, 0, 0);
         drawCombineFreeTextsOnCanvas(tctx, combCanvas.width, combCanvas.height, 0, 0);
         const a = document.createElement('a');
-        a.download = combineName ? combineName+'-combined.png' : 'combined.png';
+        a.download = (combineName || 'combined') + '-ОТРАБОТКА.png';
         a.href = temp.toDataURL('image/png');
         a.click();
     };
