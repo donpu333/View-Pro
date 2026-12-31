@@ -1413,14 +1413,14 @@
     }
 
     combineAddTextBtn.onclick = () => {
-        const sizeVal = parseFloat(document.getElementById('combineFtSize').value) || 1;
+        const sizeVal = parseFloat(document.getElementById('combineFtSize').value) || 0.5;
         const colorVal = document.getElementById('combineFtColor').value;
         addCombineFreeText(sizeVal / 100, colorVal);
     };
 
     document.getElementById('combineFtSize').addEventListener('input', () => {
         if (combineActiveFreeText) {
-            const v = parseFloat(document.getElementById('combineFtSize').value) || 1;
+            const v = parseFloat(document.getElementById('combineFtSize').value) || 0.5;
             combineActiveFreeText.fontRel = v / 100;
             applyCombineFreeTextSize(combineActiveFreeText);
         }
