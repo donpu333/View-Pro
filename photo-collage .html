@@ -1156,7 +1156,7 @@
             });
         }
         const a=document.createElement('a');
-        a.download = baseName ? baseName+'.png' : 'collage.png';
+       a.download = (baseName || 'collage') + '-коллаж.png';
         a.href=fc.toDataURL('image/png'); a.click();
     };
 
