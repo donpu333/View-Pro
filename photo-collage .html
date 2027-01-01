@@ -499,6 +499,7 @@
         <button id="threeModeBtn" class="mode-btn active">3 фото (1D/1H/5M)</button>
         <button id="three2ModeBtn" class="mode-btn">3 фото (1ч/5м/1м)</button>
         <button id="fourModeBtn" class="mode-btn">4 фото</button>
+        <button id="four2ModeBtn" class="mode-btn">4 фото (1D/1ч/5м/1м)</button>
         <button id="twoModeBtn" class="mode-btn">2 фото</button>
     </div>
 
@@ -694,6 +695,80 @@
         </div>
     </div>
 
+    <!-- ✅ НОВАЯ ВКЛАДКА: 4 фото (1D / 1ч / 5м / 1м) -->
+    <div id="fourLayout2" class="collage-layout" style="display:none">
+        <div class="four-images-layout" id="fourLayout4b">
+            <div class="upload-box">
+                <div class="upload-box-head"><h3>1D</h3><button class="clear-img-btn" data-input="img4bTL" title="Удалить фото">✕</button></div>
+                <input type="file" id="img4bTL" class="collage-file-input" accept="image/*">
+                <select id="sel4bTL" class="tf-select">
+                    <option value="1D" selected>1D</option>
+                    <option value="1ч">1ч</option>
+                    <option value="15м">15м</option>
+                    <option value="5м">5м</option>
+                    <option value="1м">1м</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container">
+                    <img id="prev4bTL" class="preview-img">
+                    <div id="txt4bTL" class="draggable-text">1D</div>
+                </div>
+            </div>
+            <div class="upload-box">
+                <div class="upload-box-head"><h3>1ч</h3><button class="clear-img-btn" data-input="img4bTR" title="Удалить фото">✕</button></div>
+                <input type="file" id="img4bTR" class="collage-file-input" accept="image/*">
+                <select id="sel4bTR" class="tf-select">
+                    <option value="1ч" selected>1ч</option>
+                    <option value="1D">1D</option>
+                    <option value="15м">15м</option>
+                    <option value="5м">5м</option>
+                    <option value="1м">1м</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container">
+                    <img id="prev4bTR" class="preview-img">
+                    <div id="txt4bTR" class="draggable-text">1ч</div>
+                </div>
+            </div>
+            <div class="upload-box">
+                <div class="upload-box-head"><h3>5м</h3><button class="clear-img-btn" data-input="img4bBL" title="Удалить фото">✕</button></div>
+                <input type="file" id="img4bBL" class="collage-file-input" accept="image/*">
+                <select id="sel4bBL" class="tf-select">
+                    <option value="5м" selected>5м</option>
+                    <option value="1ч">1ч</option>
+                    <option value="15м">15м</option>
+                    <option value="1м">1м</option>
+                    <option value="1D">1D</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container">
+                    <img id="prev4bBL" class="preview-img">
+                    <div id="txt4bBL" class="draggable-text">5м</div>
+                </div>
+            </div>
+            <div class="upload-box">
+                <div class="upload-box-head"><h3>1м</h3><button class="clear-img-btn" data-input="img4bBR" title="Удалить фото">✕</button></div>
+                <input type="file" id="img4bBR" class="collage-file-input" accept="image/*">
+                <select id="sel4bBR" class="tf-select">
+                    <option value="1м" selected>1м</option>
+                    <option value="1ч">1ч</option>
+                    <option value="15м">15м</option>
+                    <option value="5м">5м</option>
+                    <option value="1D">1D</option>
+                    <option value="1W">1W</option>
+                    <option value="4H">4H</option>
+                </select>
+                <div class="preview-container">
+                    <img id="prev4bBR" class="preview-img">
+                    <div id="txt4bBR" class="draggable-text">1м</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div id="twoLayout" class="collage-layout" style="display:none">
         <div class="two-images-layout" id="twoLayout2">
             <div class="upload-box">
@@ -782,7 +857,6 @@
             </label>
         </div>
 
-        <!-- ✅ Размер подписи по умолчанию = 1 -->
         <div class="combine-options">
             <label><input type="checkbox" id="combineShowLabels" checked> Подписи</label>
             <label>1-й: <input type="text" id="combineLabel1" value="ВЫХОД" maxlength="30"></label>
@@ -844,10 +918,12 @@
     const btn3  = document.getElementById('threeModeBtn');
     const btn3b = document.getElementById('three2ModeBtn');
     const btn4  = document.getElementById('fourModeBtn');
+    const btn4b = document.getElementById('four2ModeBtn');
     const btn2  = document.getElementById('twoModeBtn');
     const lay3  = document.getElementById('threeLayout');
     const lay3b = document.getElementById('threeLayout2');
     const lay4  = document.getElementById('fourLayout');
+    const lay4b = document.getElementById('fourLayout2');
     const lay2  = document.getElementById('twoLayout');
     const genBtn = document.getElementById('genBtn');
     const dlBtn = document.getElementById('dlBtn');
@@ -865,10 +941,12 @@
         btn3.classList.toggle('active', m==='three');
         btn3b.classList.toggle('active', m==='three2');
         btn4.classList.toggle('active', m==='four');
+        btn4b.classList.toggle('active', m==='four2');
         btn2.classList.toggle('active', m==='two');
         lay3.style.display  = m==='three'  ? 'flex' : 'none';
         lay3b.style.display = m==='three2' ? 'flex' : 'none';
         lay4.style.display  = m==='four'   ? 'flex' : 'none';
+        lay4b.style.display = m==='four2'  ? 'flex' : 'none';
         lay2.style.display  = m==='two'    ? 'flex' : 'none';
         genBtn.disabled = true;
         dlBtn.disabled = true;
@@ -877,6 +955,7 @@
     btn3.onclick  = ()=>setMode('three');
     btn3b.onclick = ()=>setMode('three2');
     btn4.onclick  = ()=>setMode('four');
+    btn4b.onclick = ()=>setMode('four2');
     btn2.onclick  = ()=>setMode('two');
 
     function slot(txtId, prevId, selId, def, inputId) {
@@ -916,6 +995,13 @@
         bl: slot('txt4BL','prev4BL','sel4BL','5м','img4BL'),
         br: slot('txt4BR','prev4BR','sel4BR','1м','img4BR')
     };
+    // ✅ Новый набор 4 фото: 1D / 1ч / 5м / 1м
+    const d4b = {
+        tl: slot('txt4bTL','prev4bTL','sel4bTL','1D','img4bTL'),
+        tr: slot('txt4bTR','prev4bTR','sel4bTR','1ч','img4bTR'),
+        bl: slot('txt4bBL','prev4bBL','sel4bBL','5м','img4bBL'),
+        br: slot('txt4bBR','prev4bBR','sel4bBR','1м','img4bBR')
+    };
     const d2 = {
         l: slot('txt2L','prev2L','sel2L','1D','img2L'),
         r: slot('txt2R','prev2R','sel2R','1H','img2R')
@@ -925,6 +1011,7 @@
         if (mode==='three')  return d3;
         if (mode==='three2') return d3b;
         if (mode==='four')   return d4;
+        if (mode==='four2')  return d4b;
         return d2;
     }
 
@@ -959,7 +1046,7 @@
             window.addEventListener('mouseup', ()=>{ drag=false; });
         });
     }
-    initDrag(d3); initDrag(d3b); initDrag(d4); initDrag(d2);
+    initDrag(d3); initDrag(d3b); initDrag(d4); initDrag(d4b); initDrag(d2);
 
     function bindSelects(data) {
         Object.values(data).forEach(s=>{
@@ -970,7 +1057,7 @@
             s.textEl.textContent = s.select.value;
         });
     }
-    bindSelects(d3); bindSelects(d3b); bindSelects(d4); bindSelects(d2);
+    bindSelects(d3); bindSelects(d3b); bindSelects(d4); bindSelects(d4b); bindSelects(d2);
 
     function adjustContainerHeight(containerElement, imageElement) {
         if (!imageElement || imageElement.style.display !== 'block') return;
@@ -1024,6 +1111,11 @@
     bindUpload('img4TR','tr',d4,'fourLayout4'); 
     bindUpload('img4BL','bl',d4,'fourLayout4'); 
     bindUpload('img4BR','br',d4,'fourLayout4');
+    // ✅ Новые загрузки для 4 фото 1D/1ч/5м/1м
+    bindUpload('img4bTL','tl',d4b,'fourLayout4b'); 
+    bindUpload('img4bTR','tr',d4b,'fourLayout4b'); 
+    bindUpload('img4bBL','bl',d4b,'fourLayout4b'); 
+    bindUpload('img4bBR','br',d4b,'fourLayout4b');
     bindUpload('img2L','l',d2,'twoLayout2'); 
     bindUpload('img2R','r',d2,'twoLayout2');
 
@@ -1057,7 +1149,7 @@
     }
 
     function clearSlotByInput(inputId) {
-        const all = [d3, d3b, d4, d2];
+        const all = [d3, d3b, d4, d4b, d2];
         for (const data of all) {
             for (const key of Object.keys(data)) {
                 const s = data[key];
@@ -1107,6 +1199,15 @@
         drawTxt(ctx, data.bt, data.bt.textEl.textContent, 0, TOPH, CW, BOTH);
     }
 
+    // ✅ Универсальная отрисовка 4-фото расклада (2×2)
+    function drawFour(ctx, data) {
+        const hw=CW/2, hh=CH/2;
+        drawImgStretch(ctx, data.tl.image, 0, 0, hw, hh); drawTxt(ctx, data.tl, data.tl.textEl.textContent, 0, 0, hw, hh);
+        drawImgStretch(ctx, data.tr.image, hw, 0, hw, hh); drawTxt(ctx, data.tr, data.tr.textEl.textContent, hw, 0, hw, hh);
+        drawImgStretch(ctx, data.bl.image, 0, hh, hw, hh); drawTxt(ctx, data.bl, data.bl.textEl.textContent, 0, hh, hw, hh);
+        drawImgStretch(ctx, data.br.image, hw, hh, hw, hh); drawTxt(ctx, data.br, data.br.textEl.textContent, hw, hh, hw, hh);
+    }
+
     genBtn.onclick = ()=>{
         const data = getData();
         updateSizes(data);
@@ -1119,11 +1220,9 @@
         } else if(mode==='three2'){
             drawThree(ctx, d3b);
         } else if(mode==='four'){
-            const hw=CW/2, hh=CH/2;
-            drawImgStretch(ctx, d4.tl.image, 0, 0, hw, hh); drawTxt(ctx, d4.tl, d4.tl.textEl.textContent, 0, 0, hw, hh);
-            drawImgStretch(ctx, d4.tr.image, hw, 0, hw, hh); drawTxt(ctx, d4.tr, d4.tr.textEl.textContent, hw, 0, hw, hh);
-            drawImgStretch(ctx, d4.bl.image, 0, hh, hw, hh); drawTxt(ctx, d4.bl, d4.bl.textEl.textContent, 0, hh, hw, hh);
-            drawImgStretch(ctx, d4.br.image, hw, hh, hw, hh); drawTxt(ctx, d4.br, d4.br.textEl.textContent, hw, hh, hw, hh);
+            drawFour(ctx, d4);
+        } else if(mode==='four2'){
+            drawFour(ctx, d4b);
         } else {
             const hh=CH/2;
             drawImgStretch(ctx, d2.l.image, 0, 0, CW, hh); drawTxt(ctx, d2.l, d2.l.textEl.textContent, 0, 0, CW, hh);
@@ -1432,7 +1531,6 @@
         }
     });
 
-    // ✅ Дефолт размера подписи = 1%
     function createCombineLabel(kind, textInputId, colorInputId, rx, ry) {
         const el = document.createElement('div');
         el.className = 'free-text combine-label';
@@ -1492,7 +1590,6 @@
         }
     }
 
-    // ✅ Дефолт размера подписи = 1%
     function updateCombineLabels() {
         const sizeVal = (parseFloat(document.getElementById('combineLabelSize').value) || 1) / 100;
         const show = document.getElementById('combineShowLabels').checked;
